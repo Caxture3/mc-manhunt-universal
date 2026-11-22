@@ -65,3 +65,5 @@
 - 自定义player-start-pos条目包含世界UUID/名称、XYZ及yaw/pitch；命令为XYZ [yaw pitch] [world]，方向省略0 0、世界省略overworld，可单独指定世界。三个原版维度别名选对应类型首个世界，额外世界名/UUID必须保持区分；同世界XYZ重复仍拒绝。旧条目完整缺少方向时补0，旧续局冻结映射规范化后再校验，实际目标/锚点保持保存方向。聊天显示(world: x, y, z; yaw°, pitch°)，添加按钮预填消息生成时玩家完整位置/方向/世界；不显示末尾“下一局生效……”文本，NEXT_MATCH语义保留。
 
 - 正式游戏的核心默认显示不提及扩展接管、所有者或未知扩展。受控指南针仅保留绑定说明，扩展通过现有ITEM_LORE入口提供玩法文案。CUSTOM结算使用Victory.reason，空白时省略原因及分隔符，旧外部技术提示不作为兜底。config/debug中的管理归因继续使用原入口。
+
+- 配套Fabric模组仅对有效绑定指南针的LODESTONE_TRACKER变化即时替换持物渲染缓存，覆盖双手。物品类型、数量、会话、角色及其他组件变化仍走原动画；不改变实际物品或追踪坐标。两版持物模型Mixin分别适配ItemInHandRenderer与FirstPersonHandsAndItems，客户端需要更新模组以启用修复。

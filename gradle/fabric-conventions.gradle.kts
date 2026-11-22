@@ -59,7 +59,7 @@ tasks.named<ProcessResources>("processResources") {
     )
     inputs.properties(values)
     filteringCharset = "UTF-8"
-    filesMatching("fabric.mod.json") { expand(values) }
+    filesMatching(listOf("fabric.mod.json", "manhuntuniversal.client.mixins.json")) { expand(values) }
 }
 
 configure<BasePluginExtension> {

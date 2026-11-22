@@ -6,6 +6,8 @@
 
 将对应游戏版本的 Paper 插件放入服务器 `plugins/` 目录。可选的 Fabric 模组放入客户端 `mods/` 目录，并安装对应版本的 Fabric Loader 和 Fabric API。部署文件位置见[构建产物](#构建产物)。
 
+移动目标追踪时的指南针拿出动画修复由配套 Fabric 模组提供，需要更新客户端 `mods/` 中对应 Minecraft 版本的模组 JAR。
+
 ## 命令与配置
 
 根命令为 `/mhu`。
