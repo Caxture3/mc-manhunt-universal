@@ -169,7 +169,7 @@ tracking:
     unknown: "未知维度"
   compass:
     name: "§d追踪指南针"
-    lore-runner-use: "§7手持查看目标；右键选择追踪目标。"
+    lore-runner-use: "§7手持查看目标；主手右键选择追踪目标。"
     lore-hunter-use: "§7手持时追踪最近的速通者。"
     lore-bound: "§c对局物品：不可丢弃或放入容器"
     lore-extension: ""
@@ -195,7 +195,7 @@ tracking:
     searching-portal: "§f{target} §7| §e正在定位传送门… §7| {dimension}"
     not-found: "§f{target} §7| §c范围内未找到 §7| {dimension}"
     no-portal: "§f{target} §7| §c当前维度未找到传送门 §7| {dimension}"
-    runner-select-target: "§7右键选择追踪目标"
+    runner-select-target: "§7主手右键选择追踪目标"
 
 start-pos:
   role:

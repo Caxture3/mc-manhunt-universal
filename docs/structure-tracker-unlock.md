@@ -64,6 +64,8 @@ Fabric 界面每页最多四个选项，超过时分页；当页剩余选项按 
 
 Paper Dialog 最多四列，四个结构全部启用时可同排显示。在按钮文字后显示相同格式，例如 `Village | 3.2min`。锁定按钮没有选择动作，点击不会关闭界面；解锁后恢复选择。Esc 或取消会保留已有追踪选择并停止刷新，不重新弹出窗口。选择、关闭、离线、淘汰及对局清理均会释放本次界面授权。
 
+使用主手指南针右键空气、方块或实体可打开选择界面。副手指南针右键不打开界面。
+
 ## 更新与兼容
 
 服务端与配套模组的选择界面协议升级为 **3**，支持动态目标目录、可用性状态和刷新消息，保留原频道、Mod ID 及资源命名空间。两端同时更新才能使用新的 Fabric 界面；协议不匹配时使用 Paper Dialog，服务端解锁限制仍然有效。
@@ -71,6 +73,8 @@ Paper Dialog 最多四列，四个结构全部启用时可同排显示。在按�
 公共扩展 API 和 SDK 为 **1.2.0**；扩展可注册新目标并沿用同一解锁/授权界面，详见 [API 1.1 指南](extension-api-1.1.md)。
 
 已有外部语言文件不会自动改写。可手动从新内置资源合并 `config.map-start`、`config.structure-unlock-usage`、`config.name.runner-structure-tracker-unlock-time` 下的标题和四个子项，以及 `tracking.dialog.locked-tooltip`、`tracking.selection.unlocked`。缺失时回退到内置语言。
+
+主手操作提示对应 `tracking.compass.lore-runner-use` 和 `tracking.actionbar.runner-select-target`，已有外部语言文件可手动同步这两项文案。
 
 ## 解锁通知更新验证（此前版本记录）
 

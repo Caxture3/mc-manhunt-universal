@@ -169,7 +169,7 @@ tracking:
     unknown: "Unknown Dimension"
   compass:
     name: "§dTracking Compass"
-    lore-runner-use: "§7Hold to view the target; right-click to choose."
+    lore-runner-use: "§7Hold to view the target; right-click in your main hand to choose."
     lore-hunter-use: "§7Hold to track the nearest speedrunner."
     lore-bound: "§cGame item: cannot be dropped or stored in containers"
     lore-extension: ""
@@ -195,7 +195,7 @@ tracking:
     searching-portal: "§f{target} §7| §eLocating a portal… §7| {dimension}"
     not-found: "§f{target} §7| §cNot found in range §7| {dimension}"
     no-portal: "§f{target} §7| §cNo portal found in this dimension §7| {dimension}"
-    runner-select-target: "§7Right-click to choose a tracking target"
+    runner-select-target: "§7Right-click in your main hand to choose a tracking target"
 
 start-pos:
   role:

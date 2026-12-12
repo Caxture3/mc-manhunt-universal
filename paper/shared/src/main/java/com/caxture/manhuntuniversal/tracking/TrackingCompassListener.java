@@ -18,6 +18,7 @@ import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.EquipmentSlot;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -127,10 +128,10 @@ public final class TrackingCompassListener implements Listener {
         switch (event.getAction()) {
             case RIGHT_CLICK_AIR, RIGHT_CLICK_BLOCK -> {
                 event.setCancelled(true);
-                if (tracking.activeParticipant(event.getPlayer())) {
-                    tracking.openRunnerSelection(event.getPlayer());
-                } else {
+                if (!tracking.activeParticipant(event.getPlayer())) {
                     tracking.cleanupStale(event.getPlayer());
+                } else if (event.getHand() == EquipmentSlot.HAND) {
+                    tracking.openRunnerSelection(event.getPlayer());
                 }
             }
             default -> {
@@ -145,10 +146,10 @@ public final class TrackingCompassListener implements Listener {
             return;
         }
         event.setCancelled(true);
-        if (tracking.activeParticipant(event.getPlayer())) {
-            tracking.openRunnerSelection(event.getPlayer());
-        } else {
+        if (!tracking.activeParticipant(event.getPlayer())) {
             tracking.ensureNextTick(event.getPlayer());
+        } else if (event.getHand() == EquipmentSlot.HAND) {
+            tracking.openRunnerSelection(event.getPlayer());
         }
     }
 
