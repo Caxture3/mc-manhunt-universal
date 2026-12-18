@@ -1,6 +1,7 @@
 package com.caxture.manhuntuniversal.api.paper.event;
 
 import com.caxture.manhuntuniversal.api.*;
+import com.caxture.manhuntuniversal.api.recovery.RecoveryContext;
 import org.bukkit.event.Event;
 import org.junit.jupiter.api.Test;
 import java.time.Instant;
@@ -38,7 +39,12 @@ class PaperEventContractTest {
     @Test void everyConcreteEventHasIndependentHandlerListAndIsSynchronous() throws Exception {
         Victory victory = new Victory(MatchWinner.RUNNERS, "goal");
         ChangeSource source = new ChangeSource("test", "reason");
+        UUID replacement = UUID.randomUUID();
         List<Event> events = List.of(new MatchPreparingEvent(match, 5), new MatchCountdownStartedEvent(match, 5),
+                new MatchRecoveryPreparingEvent(new RecoveryContext(match.id(), replacement, Instant.EPOCH, RecoveryContext.Stage.PREPARING, 5)),
+                new MatchRecoveryRestoredEvent(new RecoveryContext(match.id(), replacement, Instant.EPOCH, RecoveryContext.Stage.RESTORED, 5)),
+                new MatchRecoveredEvent(new RecoveryContext(match.id(), replacement, Instant.EPOCH, RecoveryContext.Stage.RESUMED, 5)),
+                new MatchRecoveryFailedEvent(Optional.empty(), "Unavailable", false),
                 new MatchStartedEvent(match), new MatchEndedEvent(match, "stopped", Optional.empty()),
                 new RolesChangingEvent(match, Map.of(player, TeamRole.RUNNER), source),
                 new RolesChangedEvent(match, match, source), new ParticipantEliminatingEvent(match, player, "DEATH"),

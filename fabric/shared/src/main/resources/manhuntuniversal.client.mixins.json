@@ -3,7 +3,7 @@
   "minVersion": "0.8",
   "package": "com.caxture.manhuntuniversal.fabric.mixin",
   "compatibilityLevel": "JAVA_${java_version}",
-  "client": ["TrackingCompassAnimationMixin"],
+  "client": ["TrackingCompassAnimationMixin", "RecoveryCameraMixin"],
   "injectors": {
     "defaultRequire": 1
   }

@@ -28,7 +28,7 @@ public final class RuntimePersistenceService {
     private final RuntimeCheckpointStore store;
     private BukkitTask periodic,resumeTask;
     private final RuntimeCheckpointGate gate=new RuntimeCheckpointGate();
-    private boolean blocked,closing;
+    private boolean blocked,closing,recovering;
     public RuntimePersistenceService(JavaPlugin plugin,GameManager games,ActiveGameCoordinator active,GameStartCoordinator start,
                                      PendingPlayerState pending,IdentityDisplayService identity,CompassTrackingService tracking,
                                      ConfigurationRegistryService configs,Clock clock) {
@@ -46,6 +46,58 @@ public final class RuntimePersistenceService {
         active.onCheckpointNeeded(this::saveCurrent);
         periodic=plugin.getServer().getScheduler().runTaskTimer(plugin,this::saveCurrent,100L,100L);
     }
+    public void recovering(boolean value) {
+        if (value && (blocked || closing || resumeTask != null)) throw new IllegalStateException("Persistence unavailable");
+        recovering = value;
+        active.recovering(value);
+    }
+
+    public void stageRecovery(RuntimeCheckpoint saved, UUID id) {
+        var session = saved.game().orElseThrow();
+        if (!recovering || session.state() != SessionState.RUNNING || games.activeSession().isPresent())
+            throw new IllegalStateException("Cannot prepare recovery");
+        configs.restoreMatch(id,StartupCheckpointMigration.frozen(saved.frozenConfig(),saved.startup().isPresent()));
+    }
+
+    public void installRecoveryModel(RuntimeCheckpoint saved, UUID id) {
+        if (!recovering) throw new IllegalStateException("No recovery");
+        RuntimeCheckpoint model = RecoveryCheckpoint.rebind(saved,id,Instant.now(clock));
+        if (!games.restore(model.game().orElseThrow())) throw new IllegalStateException("Match changed");
+        active.starts().restore(games.activeSession().orElseThrow(),model.startup());
+        installPlayers(model);
+    }
+
+    public void resumeRecovery(RuntimeCheckpoint saved, UUID id) throws java.io.IOException {
+        if (!recovering) throw new IllegalStateException("No recovery");
+        if (games.activeSession().filter(game -> game.id().equals(id)).isEmpty())
+            throw new IllegalStateException("Staged session changed");
+        games.discardRecovery(id);
+        RuntimeCheckpoint remapped = RecoveryCheckpoint.rebind(saved,id,Instant.now(clock));
+        if (!games.restore(remapped.game().orElseThrow())) throw new IllegalStateException("Match changed");
+        var current = games.activeSession().orElseThrow();
+        active.starts().restore(current,remapped.startup());
+        installPlayers(remapped);
+        active.resumeRunning(current,remapped.positions(),remapped.trackingSelections());
+        store.save(capture());
+    }
+
+    public void rollbackRecovery(UUID id, RuntimeCheckpoint lobby) throws java.io.IOException {
+        games.activeSession().filter(game -> game.id().equals(id)).ifPresent(game -> {
+            active.suspendRecovery();
+            games.discardRecovery(id);
+            active.starts().clear();
+        });
+        configs.endMatch(id);
+        installPlayers(lobby);
+        store.save(lobby);
+    }
+
+    private void installPlayers(RuntimeCheckpoint saved) {
+        pending.restoreSnapshot(saved.pendingResets(),saved.blindness());
+        active.restoreSpectators(saved.spectatorModes());
+        identity.restoreListSnapshot(saved.listRestores());
+    }
+
     private void install(RuntimeCheckpoint saved) {
         Instant now=Instant.now(clock);Optional<SessionSnapshot> game=saved.resumedGame(now);
         // Validate every potentially failing decoder before installing any live state.
@@ -63,7 +115,7 @@ public final class RuntimePersistenceService {
         });
         game.ifPresent(value->{if(!games.restore(value))throw new IllegalStateException("Cannot install saved game");});
         games.activeSession().ifPresent(value->active.starts().restore(value,saved.startup()));
-        pending.restoreSnapshot(saved.pendingResets(),saved.blindness());active.restoreSpectators(saved.spectatorModes());identity.restoreListSnapshot(saved.listRestores());
+        installPlayers(saved);
         gate.begin(game.map(SessionSnapshot::id));
         resumeTask=plugin.getServer().getScheduler().runTask(plugin,()-> {
             resumeTask=null;
@@ -93,7 +145,7 @@ public final class RuntimePersistenceService {
                 game.isPresent()?tracking.selectionSnapshot():Map.of(),game.isPresent()?configs.frozenCoreSnapshot():Map.of(),game.isPresent()?tracking.positionSnapshot():Map.of(),game.isPresent()?active.starts().snapshot():Optional.empty());
     }
     public void saveCurrent() {
-        if(blocked||closing||!gate.mayWrite(games.activeSession().map(GameSession::id)))return;
+        if(blocked||closing||recovering||!gate.mayWrite(games.activeSession().map(GameSession::id)))return;
         try { store.save(capture()); }
         catch(Exception error) { plugin.getLogger().log(Level.SEVERE,"Cannot save runtime-state.yml; the last checkpoint is retained",error); }
     }

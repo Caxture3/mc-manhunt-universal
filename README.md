@@ -8,12 +8,15 @@
 
 移动目标追踪时的指南针拿出动画修复由配套 Fabric 模组提供，需要更新客户端 `mods/` 中对应 Minecraft 版本的模组 JAR。
 
+如需在结算后恢复对局，请按[对局恢复指南](docs/recovery.md)安装与 Paper 插件和游戏版本匹配的 Java Agent，再开启 `enable-recover`。默认关闭，正常关服续局无需 Agent。
+
 ## 命令与配置
 
 根命令为 `/mhu`。
 
 - `/mhu join hunter|runner|random`：所有玩家均可选队，random 清除明确选择；不带队伍时显示可点击提示。
 - `/mhu start [秒数]`、`status`、`stop`、`config [key] [value]`、`debug`：需要 `manhuntuniversal.admin`，默认 OP。`status` 显示本局参与者、时间和固定身份名单。
+- `/mhu recover [秒数]` 需要同一管理权限。使用上一局结束前 15 秒内最近的完整恢复点，省略秒数时恢复完成即继续游戏，指定 1 至 60 的整数可在继续前倒计时。`/mhu status` 可查询恢复阶段、最近快照、磁盘占用和跳过次数。**恢复会回退世界及玩家数据，包括局外玩家。**
 
 速通者预约满额时拒绝新选择并保留原队伍；重复选择不改变顺序。空闲时降低 `runner-count` 并成功保存后，从最后加入者开始将超额选择恢复为随机。倒计时或运行中修改只影响下一局，不清除预约或触发容量提示。退出会清空该玩家的选队；结算、停止或倒计时取消后保留在线玩家的明确选择与顺序，并恢复预览颜色。开始倒计时后不允许改队，也不会因配置变化或离线而重分配本局角色。
 
@@ -108,6 +111,7 @@ common/                 纯 Java 公共逻辑预留区（Java 21）
 protocol/               有界的客户端协议与编解码（Java 21）
 api/                    公共扩展接口与不可变数据（Java 21）
 api-paper/              Paper 服务入口和事件 SDK（Java 21）
+agent/                  可选的 Paper 对局恢复 Java Agent，按游戏版本构建
 paper/
   shared/src/main/      两版本共享的服务端逻辑、入口、资源
   shared/src/test/      服务端逻辑的针对性检查
@@ -128,20 +132,22 @@ docs/                   使用说明、设计与验证记录
 
 构建后在各版本模块的 `build/libs/` 中取得部署 JAR。
 
-| 模块 | 部署产物（当前版本 1.0.0） |
+| 模块 | 部署产物（当前版本 1.1.0） |
 | --- | --- |
-| Paper 1.21.11 | `paper/1.21.11/build/libs/manhunt-universal-paper-mc1.21.11-1.0.0.jar` |
-| Paper 26.3 | `paper/26.3/build/libs/manhunt-universal-paper-mc26.3-1.0.0.jar` |
-| Fabric 1.21.11 | `fabric/1.21.11/build/libs/manhunt-universal-fabric-mc1.21.11-1.0.0.jar` |
-| Fabric 26.3 | `fabric/26.3/build/libs/manhunt-universal-fabric-mc26.3-1.0.0.jar` |
+| Paper 1.21.11 | `paper/1.21.11/build/libs/manhunt-universal-paper-mc1.21.11-1.1.0.jar` |
+| Paper 26.3 | `paper/26.3/build/libs/manhunt-universal-paper-mc26.3-1.1.0.jar` |
+| 恢复 Agent 1.21.11 | `agent/1.21.11/build/libs/manhunt-universal-recovery-agent-mc1.21.11-1.1.0.jar` |
+| 恢复 Agent 26.3 | `agent/26.3/build/libs/manhunt-universal-recovery-agent-mc26.3-1.1.0.jar` |
+| Fabric 1.21.11 | `fabric/1.21.11/build/libs/manhunt-universal-fabric-mc1.21.11-1.1.0.jar` |
+| Fabric 26.3 | `fabric/26.3/build/libs/manhunt-universal-fabric-mc26.3-1.1.0.jar` |
 
 Paper JAR 放到对应版本服务器的 `plugins/`；Fabric JAR 放到对应版本客户端的 `mods/`，并安装 Fabric Loader 和对应版本 Fabric API。不要安装 `-sources.jar` 或 `-dev.jar`，也不需要单独安装 `common`、`protocol` JAR。
 
-这四个产物分别面向对应游戏版本。插件和模组显示名为 `ManhuntUniversal`，Java 根包为 `com.caxture.manhuntuniversal`。Fabric Mod ID、资源命名空间、协议频道和绑定指南针 PDC 命名空间继续保留兼容标识 `randomanhunt`；管理权限为 `manhuntuniversal.admin`。客户端只安装对应版本的一份配套模组。
+恢复 Agent 放在服务端启动目录，通过 JVM 参数 `-javaagent` 加载。插件和模组显示名为 `ManhuntUniversal`，Java 根包为 `com.caxture.manhuntuniversal`。Fabric Mod ID、资源命名空间、协议频道和绑定指南针 PDC 命名空间继续保留兼容标识 `randomanhunt`；管理权限为 `manhuntuniversal.admin`。客户端只安装对应版本的一份配套模组。
 
 聊天前缀按客户端语言显示为 `穹猎追杀` / `Manhunt Universal`。升级不会自动改写 `plugins/ManhuntUniversal/lang/` 下的旧语言文件；已有服务器请按 [语言更新说明](docs/lobby-config.md) 手动更新相关条目。
 
-SDK 独立版本为 **1.2.0**，六个 SDK JAR 位于 `dist/sdk/`；四个可部署插件/模组及 SHA-256 清单位于 `dist/`。扩展可通过服务端 API 注册新追踪目标，无需附加 Fabric 模组；自定义材质可选用资源包，缺失时自动回退。两端选择协议为 **3**，旧模组或未安装模组的客户端使用 Paper Dialog。强制追踪支持双方角色、任意玩家与实时目标。接入见 [API 1.1 指南](docs/extension-api-1.1.md)和 [API 1.2 追踪控制指南](docs/extension-api-1.2.md)。
+SDK 独立版本为 **1.3.0**，六个 SDK JAR 位于 `dist/sdk/`。插件、模组及 SHA-256 清单位于 `dist/`。扩展可通过服务端 API 注册新追踪目标，无需附加 Fabric 模组；自定义材质可选用资源包，缺失时自动回退。两端选择协议为 **3**，旧模组或未安装模组的客户端使用 Paper Dialog。强制追踪支持双方角色、任意玩家与实时目标。接入见 [API 1.1 指南](docs/extension-api-1.1.md)、[API 1.2 追踪控制指南](docs/extension-api-1.2.md)和 [API 1.3 对局恢复指南](docs/extension-api-1.3.md)。
 
 ## 相关说明
 
@@ -149,6 +155,7 @@ SDK 独立版本为 **1.2.0**，六个 SDK JAR 位于 `dist/sdk/`；四个可部
 - [速通者淘汰、身份颜色和刷怪笼保护](docs/elimination-and-colors.md)
 - [下界传送门保护](docs/nether-portal-protection.md)
 - [蛮兵开关、跨局选队与重启续局](docs/runtime-continuity.md)
+- [对局恢复的安装、使用与故障处理](docs/recovery.md)
 - [矿物时运、猪灵交易和末地限制](docs/optional-optimizations.md)
 - [强制随机和隐藏角色分配](docs/role-options.md)
 - [扩展 API 1.1：配置、显示与动态追踪目标](docs/extension-api-1.1.md)

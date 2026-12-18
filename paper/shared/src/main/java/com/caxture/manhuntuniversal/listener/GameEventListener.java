@@ -29,11 +29,13 @@ public final class GameEventListener implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPlayerDeath(PlayerDeathEvent event) {
+        if (coordinator.recovering()) return;
         coordinator.playerDied(event.getPlayer());
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onEntityDeath(EntityDeathEvent event) {
+        if (coordinator.recovering()) return;
         if (event.getEntity() instanceof EnderDragon dragon) {
             coordinator.enderDragonDied(dragon.getWorld().getUID());
         }
@@ -41,21 +43,25 @@ public final class GameEventListener implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onChangedWorld(PlayerChangedWorldEvent event) {
+        if (coordinator.recovering()) return;
         coordinator.playerChangedWorld(event.getPlayer());
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onTeleport(PlayerTeleportEvent event) {
+        if (coordinator.recovering()) return;
         coordinator.playerTeleported(event.getPlayer(), event.getFrom(), event.getTo());
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onPortal(PlayerPortalEvent event) {
+        if (coordinator.recovering()) return;
         coordinator.playerTeleported(event.getPlayer(), event.getFrom(), event.getTo());
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onJoin(PlayerJoinEvent event) {
+        if (coordinator.recovering()) return;
         coordinator.playerJoined(event.getPlayer());
         if (gameManager.activeSession().isEmpty()) teams.show(event.getPlayer());
     }
@@ -67,6 +73,7 @@ public final class GameEventListener implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onRespawn(PlayerRespawnEvent event) {
+        if (coordinator.recovering()) return;
         coordinator.playerRespawned(event.getPlayer());
     }
 }

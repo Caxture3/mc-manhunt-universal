@@ -8,6 +8,11 @@ import java.util.Set;
  * Mutation failures are returned as statuses; reentrant mutation requests return BUSY.
  */
 public interface ManhuntUniversalApi {
+    /** Optional since 1.3. Check RECOVERY and the live status separately. */
+    default com.caxture.manhuntuniversal.api.recovery.RecoveryRegistry recovery() {
+        throw new UnsupportedOperationException("Recovery unavailable");
+    }
+
     /** Optional API 1.1 capability; check capabilities before calling. */
     default com.caxture.manhuntuniversal.api.config.ConfigurationRegistry configuration() {
         throw new UnsupportedOperationException("Configuration registry unavailable");

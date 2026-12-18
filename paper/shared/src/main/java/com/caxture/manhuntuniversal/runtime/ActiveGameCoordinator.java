@@ -60,6 +60,18 @@ public final class ActiveGameCoordinator {
     private int countdownRemaining;
     private GameExtensionHooks extensionHooks = GameExtensionHooks.NONE;
     private Runnable runningEnvironmentChanged = () -> {}, lobbyReturned = () -> {};
+    private java.util.function.Consumer<GameSession> recoveryStarted = game -> {};
+    private java.util.function.Consumer<GameSession> recoveryEnded = game -> {};
+    private boolean recovering;
+    public void recovering(boolean value) { recovering = value; }
+    public boolean recovering() { return recovering; }
+
+    public void onRecoveryBoundary(java.util.function.Consumer<GameSession> start,
+                                   java.util.function.Consumer<GameSession> end) {
+        recoveryStarted = start;
+        recoveryEnded = end;
+    }
+
     private Runnable checkpointNeeded = () -> {};
     public void onCheckpointNeeded(Runnable listener) { checkpointNeeded = listener; }
     public void onRunningEnvironmentChanged(Runnable listener) { runningEnvironmentChanged = listener; }
@@ -157,6 +169,7 @@ public final class ActiveGameCoordinator {
         }
         identity.begin(activated);
         try{hunterWait.start();}catch(RuntimeException|LinkageError error){plugin.getLogger().log(java.util.logging.Level.SEVERE,"Cannot initialize hunter waiting state",error);cancel(activated.id(),TerminationReason.START_CANCELLED,false);return false;}
+        recoveryStarted.accept(activated);
         tracking.start(activated);
         presentation.showStart(activated);
         extensionHooks.started(activated);
@@ -203,8 +216,13 @@ public final class ActiveGameCoordinator {
     public java.util.Map<UUID,RunnerSpectatorService.OriginalMode> spectatorSnapshot() { return spectators.snapshot(); }
     public void restoreSpectators(java.util.Map<UUID,RunnerSpectatorService.OriginalMode> saved) { spectators.restoreSnapshot(saved); }
     public void suspendForRestart() {
+        suspendRecovery();
+        gameManager.teamSelections().clear();
+    }
+
+    public void suspendRecovery() {
         for(Runnable action:java.util.List.<Runnable>of(this::cancelAllTasks,blindness::restoreAllOnline,tracking::shutdown,
-                ()->gameManager.activeSession().ifPresent(identity::clear),spectators::restoreAllOnline,()->gameManager.teamSelections().clear())) {
+                ()->gameManager.activeSession().ifPresent(identity::clear),spectators::restoreAllOnline)) {
             try {action.run();}catch(RuntimeException|LinkageError error){plugin.getLogger().log(java.util.logging.Level.SEVERE,"Restart suspension cleanup failed",error);}
         }
     }
@@ -546,6 +564,7 @@ public final class ActiveGameCoordinator {
     }
 
     private void cleanup(GameSession session) {
+        recoveryEnded.accept(session);
         // Every subsystem must get its cleanup attempt even when another plugin breaks a platform operation.
         for (Runnable action : java.util.List.<Runnable>of(
                 this::cancelAllTasks, blindness::restoreAllOnline,

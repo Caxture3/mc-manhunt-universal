@@ -26,7 +26,14 @@ import java.util.List;
 public final class TrackingCompassListener implements Listener {
     private final CompassTrackingService tracking;
 
+    private final java.util.function.BooleanSupplier recovering;
+
     public TrackingCompassListener(CompassTrackingService tracking) {
+        this(tracking, () -> false);
+    }
+
+    public TrackingCompassListener(CompassTrackingService tracking, java.util.function.BooleanSupplier recovering) {
+        this.recovering = recovering;
         this.tracking = tracking;
     }
 
@@ -122,6 +129,7 @@ public final class TrackingCompassListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onInteract(PlayerInteractEvent event) {
+        if (recovering.getAsBoolean()) return;
         if (!tracking.isMarkedCompass(event.getItem())) {
             return;
         }

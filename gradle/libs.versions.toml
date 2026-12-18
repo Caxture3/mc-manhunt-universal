@@ -1,5 +1,5 @@
 [versions]
-extension-api = "1.2.0"
+extension-api = "1.3.0"
 loom = "1.18.4"
 fabric-loader = "0.19.5"
 minecraft12111 = "1.21.11"
@@ -11,7 +11,10 @@ fabric-api263 = "0.163.0+26.3"
 junit = "5.11.4"
 junit-platform = "1.11.4"
 
+asm = "9.10.1"
+
 [libraries]
+asm = { module = "org.ow2.asm:asm", version.ref = "asm" }
 paper12111 = { module = "io.papermc.paper:paper-api", version.ref = "paper12111" }
 paper263 = { module = "io.papermc.paper:paper-api", version.ref = "paper263" }
 fabric-loader = { module = "net.fabricmc:fabric-loader", version.ref = "fabric-loader" }

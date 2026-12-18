@@ -9,3 +9,5 @@
 主示例的配置只保存在内存，不会为服务器写入文件。追踪目标返回玩家当前维度中的检查点，不会访问或生成区块。要接管核心掉落，应将对应功能策略改为 `SKIP_CORE`，并由扩展自己的 Paper 监听器实现完整效果；示例默认返回 `DEFAULT`，不会改变现有掉落。
 
 [TrackingControlExample](src/main/java/example/mhu/TrackingControlExample.java) 使用 API 1.2，演示双方角色的强制结构/玩家追踪、最近猎人、暂停和 DEFAULT 恢复。注册需额外申请独占 TRACKING 域并检查两个新能力；详见 [API 1.2 指南](../../docs/extension-api-1.2.md)。此 helper 不会自动启用或创建任务调度。
+
+[RecoveryExample](src/main/java/example/mhu/RecoveryExample.java) 使用 API 1.3，演示如何保存、校验、恢复和撤销角色轮换计时与强制追踪任务。接入及无状态声明见 [API 1.3 指南](../../docs/extension-api-1.3.md)。

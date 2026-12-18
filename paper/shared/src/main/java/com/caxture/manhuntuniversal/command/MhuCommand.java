@@ -11,6 +11,7 @@ import com.caxture.manhuntuniversal.game.TeamPreference;
 import com.caxture.manhuntuniversal.game.TeamSelectionService;
 import com.caxture.manhuntuniversal.i18n.LanguageService;
 import com.caxture.manhuntuniversal.presentation.MatchPresentation;
+import com.caxture.manhuntuniversal.recovery.RecoveryCoordinator;
 import com.caxture.manhuntuniversal.runtime.ActiveGameCoordinator;
 import com.caxture.manhuntuniversal.runtime.GameStartCoordinator;
 import org.bukkit.command.Command;
@@ -31,6 +32,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.LinkedHashMap;
+import java.util.function.Consumer;
+import java.util.function.IntConsumer;
 
 public final class MhuCommand implements CommandExecutor, TabCompleter {
     public static final String ADMIN_PERMISSION = "manhuntuniversal.admin";
@@ -45,6 +48,11 @@ public final class MhuCommand implements CommandExecutor, TabCompleter {
     private final TeamSelectionPresenter teamPresenter;
     private final DebugCommandHandler debugCommands;
     private RegistryConfigCommands registryCommands;
+    private RecoveryCoordinator recovery;
+
+    public void recovery(RecoveryCoordinator recovery) {
+        this.recovery = recovery;
+    }
 
     public void configurationRegistry(com.caxture.manhuntuniversal.extension.config.ConfigurationRegistryService registry) {
         registryCommands = new RegistryConfigCommands(registry, language);
@@ -93,7 +101,14 @@ public final class MhuCommand implements CommandExecutor, TabCompleter {
             return true;
         }
         switch (args[0].toLowerCase(Locale.ROOT)) {
-            case "start" -> start(sender, args);
+            case "start" -> withCountdown(args, key -> language.send(sender, key), seconds -> gameStart.start(sender, seconds));
+            case "recover" -> withCountdown(args, key -> language.send(sender, key), seconds -> {
+                if (recovery == null) {
+                    language.send(sender, "recovery.error", Map.of("reason", language.text(sender, "recovery.phase.unavailable")));
+                } else {
+                    recovery.request(sender, seconds);
+                }
+            });
             case "status" -> status(sender, args);
             case "stop" -> stop(sender, args);
             case "config" -> config(sender, args);
@@ -142,9 +157,9 @@ public final class MhuCommand implements CommandExecutor, TabCompleter {
         }
     }
 
-    private void start(CommandSender sender, String[] args) {
+    static void withCountdown(String[] args, Consumer<String> error, IntConsumer action) {
         if (args.length > 2) {
-            language.send(sender, "game.start.usage");
+            error.accept(args[0].equalsIgnoreCase("start") ? "game.start.usage" : "command.usage");
             return;
         }
         int seconds = 0;
@@ -152,12 +167,12 @@ public final class MhuCommand implements CommandExecutor, TabCompleter {
             try {
                 seconds = CommandArguments.countdown(args[1]);
             } catch (CommandArguments.InvalidArgument exception) {
-                language.send(sender, exception.error() == CommandArguments.Error.NOT_INTEGER
+                error.accept(exception.error() == CommandArguments.Error.NOT_INTEGER
                         ? "game.start.countdown-not-integer" : "game.start.countdown-out-of-range");
                 return;
             }
         }
-        gameStart.start(sender, seconds);
+        action.accept(seconds);
     }
 
     private void status(CommandSender sender, String[] args) {
@@ -168,10 +183,11 @@ public final class MhuCommand implements CommandExecutor, TabCompleter {
         GameSession session = gameManager.activeSession().orElse(null);
         if (session == null) {
             presentation.showIdleStatus(sender);
-            return;
+        } else {
+            presentation.showStatus(
+                    sender, session, activeGame.countdownRemaining(session.id()), Instant.now(clock));
         }
-        presentation.showStatus(
-                sender, session, activeGame.countdownRemaining(session.id()), Instant.now(clock));
+        if (recovery != null) recovery.describe(sender);
     }
 
     private void stop(CommandSender sender, String[] args) {
@@ -334,13 +350,13 @@ public final class MhuCommand implements CommandExecutor, TabCompleter {
         List<String> candidates = new ArrayList<>();
         if (args.length == 1) {
             if (sender instanceof Player && !gameManager.teamSelections().forcedRandom()) candidates.add("join");
-            if (admin) candidates.addAll(List.of("start", "status", "stop", "config", "debug"));
+            if (admin) candidates.addAll(List.of("start", "status", "stop", "recover", "config", "debug"));
         } else if (args.length == 2 && args[0].equalsIgnoreCase("join") && sender instanceof Player
                 && !gameManager.teamSelections().forcedRandom()) {
             candidates.addAll(List.of("hunter", "runner", "random"));
         } else if (!admin) {
             return List.of();
-        } else if (args.length == 2 && args[0].equalsIgnoreCase("start")) {
+        } else if (args.length == 2 && (args[0].equalsIgnoreCase("start") || args[0].equalsIgnoreCase("recover"))) {
             candidates.addAll(List.of("5", "10", "30", "60"));
         } else if (args.length == 2 && args[0].equalsIgnoreCase("config")) {
             candidates.add(RunnerStructureUnlockTimes.CONFIG_KEY);

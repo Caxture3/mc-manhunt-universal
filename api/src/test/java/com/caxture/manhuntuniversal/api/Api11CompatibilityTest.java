@@ -9,7 +9,7 @@ class Api11CompatibilityTest {
         var legacy = Class.forName("compatibility.LegacyApiConsumer");
         assertEquals("fixture:legacy:true", legacy.getMethod("probe").invoke(null));
         Object instance = legacy.getConstructor().newInstance();
-        for (String entry : new String[]{"configuration", "features", "texts", "tracking"}) {
+        for (String entry : new String[]{"configuration", "features", "texts", "tracking", "recovery"}) {
             var method = ManhuntUniversalApi.class.getMethod(entry);
             assertTrue(method.isDefault());
             var error = assertThrows(InvocationTargetException.class, () -> method.invoke(instance));

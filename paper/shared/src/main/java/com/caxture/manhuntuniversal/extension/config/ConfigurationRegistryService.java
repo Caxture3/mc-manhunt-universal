@@ -37,6 +37,34 @@ public final class ConfigurationRegistryService implements ConfigurationRegistry
         owned.requireThread();Map<String,Object> saved=new LinkedHashMap<>();
         if(activeMatch!=null)matchValues.forEach((key,value)->{if(!key.contains(":"))saved.put(key,ConfigTypes.immutable(value));});return Map.copyOf(saved);
     }
+    public Map<String,Object> frozenExtensions(UUID match) {
+        owned.requireThread();
+        if (!match.equals(activeMatch)) throw new IllegalStateException("Frozen configuration belongs to another match");
+        Map<String,Object> values = new TreeMap<>();
+        matchValues.forEach((key, value) -> { if (key.contains(":")) values.put(key, value); });
+        return Collections.unmodifiableMap(values);
+    }
+
+    public void validateFrozenExtensions(Map<String,Object> values) {
+        owned.requireThread();
+        Set<String> expected = new HashSet<>();
+        definitions.forEach((key, definition) -> {
+            if (key.contains(":") && definition.timing() == ConfigTiming.NEXT_MATCH) expected.add(key);
+        });
+        if (!values.keySet().equals(expected)) throw new IllegalArgumentException("Frozen extension configuration changed");
+        values.forEach((key, value) -> {
+            Object checked = owned.invoke(() -> ConfigTypes.immutable(definitions.get(key).type().validate(value)));
+            if (!checked.equals(value)) throw new IllegalArgumentException("Incompatible frozen configuration: " + key);
+        });
+    }
+
+    public void restoreFrozenExtensions(UUID match, Map<String,Object> values) {
+        owned.requireThread();
+        if (!match.equals(activeMatch)) throw new IllegalStateException("Restore core configuration first");
+        validateFrozenExtensions(values);
+        matchValues.putAll(values);
+        revision++;
+    }
     public void restoreMatch(UUID match,Map<String,Object> saved) {
         owned.requireThread();Map<String,Object> checked=new LinkedHashMap<>();
         Set<String> expected=new HashSet<>();definitions.forEach((key,definition)->{if(!key.contains(":")&&definition.timing()==ConfigTiming.NEXT_MATCH)expected.add(key);});

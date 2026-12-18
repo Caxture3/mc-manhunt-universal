@@ -30,6 +30,8 @@ public final class PaperExtensionService implements PaperManhuntUniversalApi, Ga
     private final Clock clock;
     private final ExtensionRegistry registry;
     private final OwnedRegistry children;
+    private final RecoveryService recovery;
+    private boolean recoveryBusy;
     private com.caxture.manhuntuniversal.extension.config.ConfigurationRegistryService configurationRegistry;
     private final com.caxture.manhuntuniversal.extension.feature.FeatureRegistryService featureRegistry;
     private final com.caxture.manhuntuniversal.extension.text.TextRegistryService textRegistry;
@@ -130,15 +132,16 @@ public final class PaperExtensionService implements PaperManhuntUniversalApi, Ga
         this.children = new OwnedRegistry(this::requireThread, this::writeGate, registry::owns,
                 exception -> logger.log(Level.WARNING, "Extension callback failed", exception));
         registry.onClosing(children::closeOwner);
+        recovery = new RecoveryService(children, registry, () -> configurationRegistry, this::fire);
         featureRegistry = new com.caxture.manhuntuniversal.extension.feature.FeatureRegistryService(children);
         textRegistry = new com.caxture.manhuntuniversal.extension.text.TextRegistryService(children);
         presentationRegistry = new com.caxture.manhuntuniversal.extension.presentation.PresentationRegistryService(children, () -> hideRoles.getAsBoolean());
     }
 
-    @Override public String apiVersion() { return "1.2.0"; }
+    @Override public String apiVersion() { return "1.3.0"; }
     @Override public Set<Capability> capabilities() {
         var supported=EnumSet.of(Capability.MATCH_QUERY,Capability.MATCH_CONTROL,Capability.ROLE_CONTROL,Capability.PARTICIPANT_CONTROL,
-                Capability.ELIMINATION_POLICY,Capability.VICTORY_POLICY,Capability.PAPER_EVENTS);
+                Capability.ELIMINATION_POLICY,Capability.VICTORY_POLICY,Capability.PAPER_EVENTS,Capability.RECOVERY);
         if(configurationRegistry!=null)supported.addAll(Set.of(Capability.CONFIGURATION_REGISTRY,Capability.FEATURE_POLICIES,Capability.TEXT_OVERRIDES,Capability.PRESENTATION_CONTROL));
         if(observerIdentity!=null)supported.add(Capability.OBSERVER_IDENTITY);
         if(trackingRegistry!=null)supported.addAll(Set.of(Capability.DYNAMIC_TRACKING,Capability.ASYNC_TRACKING_LOCATORS,Capability.TRACKING_EVENTS,
@@ -146,6 +149,8 @@ public final class PaperExtensionService implements PaperManhuntUniversalApi, Ga
         return Set.copyOf(supported);
     }
     @Override public MatchQuery matches() { return query; }
+    @Override public RecoveryService recovery() { requireThread(); return recovery; }
+    public void recoveryBusy(boolean busy) { requireThread(); recoveryBusy = busy; }
     @Override public MatchController control() { return matchController; }
     @Override public RoleController roles() { return roleController; }
     @Override public ParticipantController participants() { return participantController; }
@@ -218,12 +223,12 @@ public final class PaperExtensionService implements PaperManhuntUniversalApi, Ga
         finally { mutationDepth--; }
     }
 
-    @Override public boolean mutationActive() { return mutationDepth > 0 || children.busy(); }
+    @Override public boolean mutationActive() { return recoveryBusy || mutationDepth > 0 || children.busy(); }
 
     private OperationStatus writeGate() {
         if (!server.isPrimaryThread()) return OperationStatus.WRONG_THREAD;
         if (!available) return OperationStatus.SERVICE_UNAVAILABLE;
-        if (mutationDepth > 0 || children != null && children.busy()) return OperationStatus.BUSY;
+        if (recoveryBusy || mutationDepth > 0 || children != null && children.busy()) return OperationStatus.BUSY;
         return null;
     }
 

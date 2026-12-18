@@ -15,6 +15,16 @@ final class ExtensionRegistry {
     ExtensionRegistry(Runnable requireThread) { this.requireThread = requireThread; }
 
     void onClosing(java.util.function.Consumer<ExtensionRegistration> listener) { closing = listener; }
+    List<ExtensionRegistration> activeOwners() {
+        requireThread.run();
+        return entries.stream().filter(Entry::active).sorted(Comparator.comparing(Entry::id))
+                .map(ExtensionRegistration.class::cast).toList();
+    }
+
+    String pluginName(ExtensionRegistration owner) {
+        if (!owns(owner)) throw new IllegalStateException("Extension owner unavailable");
+        return ((Entry) owner).owner.getName();
+    }
     boolean owns(ExtensionRegistration token) {
         return token instanceof Entry entry && entries.contains(entry) && entry.active && entry.owner.isEnabled();
     }

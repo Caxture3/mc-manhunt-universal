@@ -117,7 +117,7 @@ class PaperExtensionServiceTest {
         var trackingField = PaperExtensionService.class.getDeclaredField("trackingRegistry"); trackingField.setAccessible(true); trackingField.set(h.service,targets);
         com.caxture.manhuntuniversal.api.paper.PaperManhuntUniversalApi api = h.service;
         var owner = h.register("example:integrated",Set.of());
-        assertEquals("1.2.0",api.apiVersion());
+        assertEquals("1.3.0",api.apiVersion());
         assertTrue(api.capabilities().containsAll(Set.of(Capability.CONFIGURATION_REGISTRY,Capability.DYNAMIC_TRACKING)));
         int[] stored = {1};
         assertTrue(api.configuration().register(owner,new ConfigDefinition<>("example:count",LocalizedText.of("Count"),LocalizedText.of(""),1,
@@ -444,7 +444,7 @@ class PaperExtensionServiceTest {
         assertEquals(SessionState.RUNNING, h.session.state());
     }
 
-    private static final class Harness implements ExtensionRuntime {
+    static final class Harness implements ExtensionRuntime {
         final GameManager manager;
         final Plugin owner = owner("test");
         final Set<UUID> unavailable = new HashSet<>();

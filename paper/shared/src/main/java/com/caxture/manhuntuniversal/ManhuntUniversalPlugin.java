@@ -44,6 +44,7 @@ import java.util.Random;
 
 public final class ManhuntUniversalPlugin extends JavaPlugin {
     private ActiveGameCoordinator activeGame;
+    private com.caxture.manhuntuniversal.recovery.RecoveryCoordinator recovery;
     private PaperTrackingClientPublisher clientPublisher;
     private IdentityDisplayService identity;
     private PaperExtensionService extensionApi;
@@ -110,7 +111,6 @@ public final class ManhuntUniversalPlugin extends JavaPlugin {
         var bruteSuppression = new PiglinBruteSuppressionListener(getServer(), gameManager, configuration);
         activeGame.onRunningEnvironmentChanged(bruteSuppression::reconcile);
         getServer().getPluginManager().registerEvents(bruteSuppression, this);
-        configuration.onBooleanChanged(activeGame::configurationChanged);
         GameStartCoordinator gameStart = new GameStartCoordinator(
                 getServer(), gameManager, configuration, language, pendingPlayers,
                 blindness, playerReset, activeGame, tracking, clock);
@@ -131,7 +131,7 @@ public final class ManhuntUniversalPlugin extends JavaPlugin {
         command.setTabCompleter(handler);
 
         getServer().getPluginManager().registerEvents(new GameEventListener(activeGame, gameManager, teamPresenter), this);
-        getServer().getPluginManager().registerEvents(new TrackingCompassListener(tracking), this);
+        getServer().getPluginManager().registerEvents(new TrackingCompassListener(tracking, activeGame::recovering), this);
         getServer().getPluginManager().registerEvents(new PortalTrackingListener(tracking), this);
         getServer().getPluginManager().registerEvents(new com.caxture.manhuntuniversal.portal.NetherCoordinateScaleListener(
                 () -> configuration.get(com.caxture.manhuntuniversal.config.IntConfigKey.NETHER_COORDINATE_SCALE), getServer()::getMaxWorldSize), this);
@@ -145,7 +145,14 @@ public final class ManhuntUniversalPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new PiglinBarterListener(gameManager, configuration), this);
         getServer().getPluginManager().registerEvents(new HunterEndAccessListener(gameManager, configuration, language), this);
         persistence=new com.caxture.manhuntuniversal.persistence.RuntimePersistenceService(this,gameManager,activeGame,gameStart,pendingPlayers,identity,tracking,configurationRegistry,clock);
-        persistence.initialize();
+        recovery = new com.caxture.manhuntuniversal.recovery.RecoveryCoordinator(this,gameManager,activeGame,
+                configuration,extensionApi,persistence,presentation,language,clock);
+        if (!recovery.quarantined()) persistence.initialize();
+        handler.recovery(recovery);
+        configuration.onBooleanChanged(key -> {
+            activeGame.configurationChanged(key);
+            if (key == BooleanConfigKey.ENABLE_RECOVER) recovery.configurationChanged();
+        });
         // ServiceRegisterEvent is synchronous: publish only after the saved model is installed.
         getServer().getServicesManager().register(ManhuntUniversalApi.class, extensionApi, this, ServicePriority.Normal);
         getServer().getServicesManager().register(PaperManhuntUniversalApi.class, extensionApi, this, ServicePriority.Normal);
@@ -154,6 +161,7 @@ public final class ManhuntUniversalPlugin extends JavaPlugin {
     @Override
     public void onDisable() {
         try {
+            if (recovery != null) recovery.close();
             if (persistence != null) persistence.suspend();
             else if (activeGame != null) activeGame.disable();
         } finally {

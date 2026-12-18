@@ -1,4 +1,5 @@
 runner-count: 1
+enable-recover: false
 force-random-roles: false
 hide-role-assignments: false
 runner-compass-enabled: true

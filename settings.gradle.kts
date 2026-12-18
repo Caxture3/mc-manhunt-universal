@@ -17,7 +17,7 @@ require(selectedVersion == null || selectedVersion in supportedVersions) {
 }
 
 for (minecraftVersion in selectedVersion?.let(::listOf) ?: supportedVersions) {
-    for (platform in listOf("paper", "fabric")) {
+    for (platform in listOf("paper", "fabric", "agent")) {
         val moduleName = "$platform-$minecraftVersion"
         include(moduleName)
         project(":$moduleName").projectDir = file("$platform/$minecraftVersion")

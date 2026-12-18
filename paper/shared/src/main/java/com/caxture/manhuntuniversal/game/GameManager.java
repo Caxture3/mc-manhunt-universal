@@ -62,6 +62,11 @@ public final class GameManager {
         return true;
     }
 
+    /** Roll back a failed recovery without publishing a match end. */
+    public synchronized void discardRecovery(UUID expectedId) {
+        if (matches(expectedId)) activeSession = null;
+    }
+
     public TeamSelectionService teamSelections() {
         return teamSelections;
     }

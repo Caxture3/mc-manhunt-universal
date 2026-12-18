@@ -1,5 +1,6 @@
 package com.caxture.manhuntuniversal.fabric.network;
 
+import com.caxture.manhuntuniversal.fabric.recovery.RecoveryCamera;
 import com.caxture.manhuntuniversal.fabric.ui.CompassTrackingSelectionScreen;
 import com.caxture.manhuntuniversal.protocol.ClientHello;
 import com.caxture.manhuntuniversal.protocol.ProtocolCodec;
@@ -39,6 +40,9 @@ public final class ClientProtocolController {
     public void register() {
         PayloadTypeRegistry.playC2S().register(MainChannelPayload.TYPE, MainChannelPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(MainChannelPayload.TYPE, MainChannelPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(RecoveryCameraPayload.TYPE, RecoveryCameraPayload.CODEC);
+        ClientPlayNetworking.registerGlobalReceiver(RecoveryCameraPayload.TYPE,
+                (payload, context) -> RecoveryCamera.update(payload.locked()));
         ClientPlayNetworking.registerGlobalReceiver(MainChannelPayload.TYPE,
                 (payload, context) -> receive(payload));
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
@@ -127,6 +131,7 @@ public final class ClientProtocolController {
     }
 
     private void disconnect() {
+        RecoveryCamera.update(false);
         compatible = false;
         handshakeResolved = false;
         retryTicks = 0;
