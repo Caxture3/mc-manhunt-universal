@@ -29,7 +29,7 @@ public final class BlazeRodLootingListener implements Listener {
 
     public BlazeRodLootingListener(GameManager games, ConfigurationService configuration) {
         this(() -> games.activeSession().filter(session -> session.state() == SessionState.RUNNING).isPresent(),
-                () -> configuration.get(IntConfigKey.BLAZE_ROD_LOOTING_LEVEL), RandomGenerator.getDefault(),
+                () -> configuration.get(IntConfigKey.BLAZE_ROD_LOOTING_LEVEL), new java.util.Random(),
                 new LootAccess() {
                     @Override public boolean allowed(Blaze entity) {
                         return Boolean.TRUE.equals(entity.getWorld().getGameRuleValue(GameRules.MOB_DROPS));

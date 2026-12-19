@@ -13,17 +13,24 @@
 | 1.21.11 | #133（55000b1） | 21 |
 | 26.3 | #200（09ee222） | 25 |
 
-1. 停服，按[构建产物表](../README.md#构建产物)选择对应 Minecraft 版本的 Paper 插件和恢复 Agent。两者的产品版本也必须相同。插件放入 `plugins/`，Agent 放在服务器启动目录。下面的示例把 Agent 文件重命名为 `mhu-recovery-agent.jar`，把 Paper 服务端文件命名为 `server.jar`。
-2. 在原启动命令的 `-jar` 前加入 `-javaagent:mhu-recovery-agent.jar`，保留原有 JVM 参数。启动面板中可将这个参数填入 JVM 参数栏。安装或更新 Agent 需要重启整个 Java 进程。
-
-   ```text
-   java -Xmx4G -javaagent:mhu-recovery-agent.jar -jar server.jar nogui
-   ```
-
-3. 开局前执行 `/mhu config enable-recover true`，或在停服时将 `plugins/ManhuntUniversal/config.yml` 中的 `enable-recover` 设为 `true`。用 `/mhu status` 确认恢复服务可用。若不可用，先核对 Agent 的启动参数、游戏版本、插件版本和启动日志。
+1. 停服，将对应版本的 [Paper 插件](../README.md#构建产物)放进 `plugins/`。自 1.1.1 起，恢复 Agent 已打包在插件内。**从 1.1.0 升级时先移除指向旧独立 Agent 的启动参数**，避免 JVM 提前加载旧版本。旧 Agent JAR 可以移出部署目录。
+2. 用原启动命令启动服务器。推荐使用完整 JDK。执行 `/mhu config enable-recover true`，或在停服时将 `plugins/ManhuntUniversal/config.yml` 中的 `enable-recover` 设为 `true`。
+3. 用 `/mhu status` 查看准备进度。开启记录或启动时发现仍有可用恢复点，插件会在后台将内置 Agent 写到 Java 临时目录，短暂启动同一 JDK 的辅助进程，通过 [Attach API](https://docs.oracle.com/en/java/javase/25/docs/api/jdk.attach/com/sun/tools/attach/VirtualMachine.html) 加载到本服，检查两个底层接口。未开启记录且无恢复点时不触发自动加载。关闭记录后停止采集，已加载的 Agent 随 JVM 退出。
 4. 如有扩展，请确认每个有效注册都已按 [SDK 1.3.0 恢复约定](extension-api-1.3.md)提供数据或声明无状态。未声明的扩展会阻止采集。恢复前保持相同的扩展和数据格式。扩展自己的数据库、外部服务和其他插件的改动需要另行处理。
 
 恢复由服务端执行。配套 Fabric 模组可在冻结时锁定客户端视角，原版客户端仍受服务端移动和交互限制。
+
+### 无法自动加载时
+
+Java 21 和 25 动态加载时可能输出 `WARNING: A Java agent has been loaded dynamically`，Paper 有时将这条标准错误流消息标为 ERROR。随后若看到 `Recovery Agent hooks verified`，说明已成功加载。详见 [Java Instrumentation 说明](https://docs.oracle.com/en/java/javase/25/docs/api/java.instrument/java/lang/instrument/package-summary.html)。
+
+若服务器缺少 `jdk.attach`、限制子进程或禁止动态加载，自动加载会失败。插件不会修改 JVM 安全选项，普通玩法和正常关服续局仍可用。先检查 Paper 构建、临时目录写权限和日志。可将 **同一个插件文件** 重命名为 `plugins/MHU.jar`，在原启动命令的 `-jar` 前添加如下参数，完整重启 Java 进程。
+
+```text
+java -Xmx4G -javaagent:plugins/MHU.jar -jar server.jar nogui
+```
+
+路径相对于 Java 工作目录，保留实际服务端文件名和原有 JVM 参数。若不重命名插件，请相应更改路径，确保指向实际部署文件。JVM 启动前就需要读取此文件，路径错误会导致 JVM 无法启动。手动提供启动参数时，Agent 随 JVM 启动，插件不再运行辅助进程。即使使用此方式，记录开关仍默认关闭。
 
 ## 采集与恢复
 
@@ -58,4 +65,4 @@
 
 - 若跳过次数持续上升，检查最近快照时间和服务器日志，核对磁盘容量及扩展声明。仅开启配置不能补录此前的游戏。
 - 恢复前会保存安全副本。若恢复时进程中断，或状态显示失败且无法继续，请先停服备份当前世界、玩家数据、插件数据及恢复目录，再依据日志处理。保留完整的 `catalog` 和 `objects/`，不要手动删除安全副本标记或单独替换对象。存储格式和限制见[恢复点存储说明](recovery-storage.md)。
-- 升级不会自动改写现有的外部语言文件。先备份 `plugins/ManhuntUniversal/lang/`，再对照内置[简体中文](../paper/shared/src/main/resources/lang/zh_cn.yml)和[英文](../paper/shared/src/main/resources/lang/en_us.yml)，分别合并 `command.usage`、`config.name.enable-recover` 和根级 `recovery` 整段。保留缩进及所有占位符。旧的自定义 `/mhu` 帮助文本仍会生效，需手动加上 `recover`。缺失项使用内置翻译。保存后重启服务器。
+- 升级不会自动改写现有的外部语言文件。先备份 `plugins/ManhuntUniversal/lang/`，再对照内置[简体中文](../paper/shared/src/main/resources/lang/zh_cn.yml)和[英文](../paper/shared/src/main/resources/lang/en_us.yml)，分别合并 `command.usage`、`config.name.enable-recover` 和根级 `recovery` 整段。从 1.1.0 升级时可只更新 `recovery.agent` 的加载失败提示。保留缩进及所有占位符。旧的自定义 `/mhu` 帮助文本仍会生效，需手动加上 `recover`。缺失项使用内置翻译。保存后重启服务器。

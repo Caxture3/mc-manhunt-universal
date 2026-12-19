@@ -9,7 +9,7 @@ command:
   unknown: "{prefix}§c未知的子指令。"
 recovery:
   no-point: "上一局结束前 15 秒内没有完整快照。"
-  agent: "恢复 Agent 未安装或不兼容，请检查启动参数和版本。"
+  agent: "内置恢复 Agent 加载失败。请核对版本，或在 -jar 前添加 -javaagent:plugins/<插件文件名>.jar 后重启。"
   interrupted: "上次恢复意外中断，安全副本已保留，服务器已冻结。"
   storage: "磁盘剩余空间不足，已取消恢复。"
   status: "{prefix}§f对局恢复 §e{phase} §7{detail}§f | 最近快照 §e{latest}§f | 磁盘占用 §e{bytes} 字节§f | 跳过快照 §e{skips} 次"

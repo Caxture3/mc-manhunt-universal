@@ -20,7 +20,7 @@ public final class PiglinBarterListener implements Listener {
     private final RandomGenerator random;
 
     public PiglinBarterListener(GameManager gameManager, ConfigurationService configuration) {
-        this(gameManager, configuration, RandomGenerator.getDefault());
+        this(gameManager, configuration, new java.util.Random());
     }
 
     PiglinBarterListener(GameManager gameManager, ConfigurationService configuration, RandomGenerator random) {

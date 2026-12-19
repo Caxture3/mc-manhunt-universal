@@ -38,6 +38,7 @@ public final class RecoveryCoordinator implements Listener, AutoCloseable {
             .daemon(true).name("mhu-recovery").factory());
     private final ConcurrentLinkedQueue<Runnable> completed = new ConcurrentLinkedQueue<>();
     private NativeChunks chunks;
+    private boolean attaching, attachFailed;
     private RecoveryPlayers players;
     private UUID match;
     private RecoveryWorlds recording;
@@ -107,16 +108,40 @@ public final class RecoveryCoordinator implements Listener, AutoCloseable {
         plugin.getLogger().severe(reason);
     }
 
-    private void requireAdapter() {
-        if (chunks != null) return;
+    private boolean prepareAdapter() {
+        if (chunks != null) return true;
+        if (attaching) return false;
         var build = io.papermc.paper.ServerBuildInfo.buildInfo();
         if (build.buildNumber().orElse(-1) != RegionLayout.BUILD
                 || !build.gitCommit().orElse("").startsWith(RegionLayout.COMMIT))
             throw new IllegalStateException("Recovery requires Paper " + Bukkit.getMinecraftVersion() + " #" + RegionLayout.BUILD);
+        if (attachFailed) throw new IllegalStateException("Missing or incompatible Recovery Agent");
+        if (!EmbeddedAgent.present()) {
+            attaching = true;
+            update("preparing","");
+            plugin.getLogger().info("Loading embedded Recovery Agent");
+            async(() -> {
+                EmbeddedAgent.attach();
+                return true;
+            }, ignored -> {
+                attaching = false;
+                configurationChanged();
+            }, error -> {
+                attaching = false;
+                attachFailed = true;
+                plugin.getLogger().log(Level.WARNING, "Cannot load embedded Recovery Agent. "
+                        + "Restart with -javaagent:plugins/<ManhuntUniversal Paper jar> to enable recovery.", error);
+                if (!enabled() && pinned == null) return;
+                if (!phase.equals("finishing")) update("unavailable","Missing or incompatible Recovery Agent");
+            });
+            return false;
+        }
         try {
             var adapter = new NativeChunks(Bukkit.getMinecraftVersion(),plugin.getPluginMeta().getVersion());
             players = new RecoveryPlayers();
             chunks = adapter;
+            plugin.getLogger().info("Recovery Agent hooks verified");
+            return true;
         } catch (ReflectiveOperationException | LinkageError failure) {
             throw new IllegalStateException("Missing or incompatible Recovery Agent",failure);
         }
@@ -124,13 +149,13 @@ public final class RecoveryCoordinator implements Listener, AutoCloseable {
 
     public void configurationChanged() {
         if (tx != null || blocked || checking || (phase.equals("finishing") && match == null)) return;
-        if (!enabled()) {
+        if (!enabled() && pinned == null) {
             if (recording != null) stopRecording();
-            update(pinned == null ? "disabled" : "ready","");
+            update("disabled","");
             return;
         }
         try {
-            requireAdapter();
+            if (!prepareAdapter()) return;
             if (recording == null && pinned == null) startRecording();
             else if (match == null && pinned != null) update("ready","");
         } catch (RuntimeException | LinkageError failure) {
@@ -207,7 +232,8 @@ public final class RecoveryCoordinator implements Listener, AutoCloseable {
             pinned = index.point;
             bytes = index.bytes;
             latest = pinned == null ? null : pinned.at();
-            if (pinned == null && !enabled()) update("disabled","No complete snapshot within 15 s");
+            if (pinned == null && enabled() && attachFailed) update("unavailable","Missing or incompatible Recovery Agent");
+            else if (pinned == null && !enabled()) update("disabled","No complete snapshot within 15 s");
             else update(pinned == null ? "unavailable" : "ready",pinned == null ? "No complete snapshot within 15 s" : "");
         }, failure -> { if (token == epoch) recordingError(failure); });
     }
@@ -217,7 +243,7 @@ public final class RecoveryCoordinator implements Listener, AutoCloseable {
     public void joined(org.bukkit.event.player.PlayerJoinEvent event) {
         if (players != null || blocked || !RecoveryPlayerNative.hasMenu(event.getPlayer())) return;
         try {
-            requireAdapter(); // The player adapter consumes pending menu items for all online players once.
+            new RecoveryPlayerNative().restoreMenu(event.getPlayer());
         } catch (RuntimeException | LinkageError error) {
             plugin.getLogger().log(Level.WARNING,"Pending player items preserved until recovery adapter is available",error);
         }
@@ -319,7 +345,7 @@ public final class RecoveryCoordinator implements Listener, AutoCloseable {
             return;
         }
         try {
-            requireAdapter();
+            if (!prepareAdapter()) { describe(sender); return; }
             tx = new Transaction(sender,seconds,new RecoveryWorlds(chunks),pinned);
             api.recoveryBusy(true);
             update("restoring","");

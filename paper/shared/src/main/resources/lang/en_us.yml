@@ -9,7 +9,7 @@ command:
   unknown: "{prefix}§cUnknown subcommand."
 recovery:
   no-point: "No complete snapshot was recorded in the last 15 seconds of the match."
-  agent: "Recovery Agent is missing or incompatible. Check the launch arguments and versions."
+  agent: "Embedded Recovery Agent unavailable. Check versions or restart with -javaagent:plugins/<plugin-file>.jar before -jar."
   interrupted: "Recovery was interrupted. The safety checkpoint is preserved and the server is frozen."
   storage: "Insufficient disk space. Recovery cancelled."
   status: "{prefix}§fMatch recovery §e{phase} §7{detail}§f | Latest snapshot §e{latest}§f | Disk usage §e{bytes} bytes§f | Skipped snapshots §e{skips}"

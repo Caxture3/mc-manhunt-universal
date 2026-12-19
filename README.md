@@ -8,7 +8,7 @@
 
 移动目标追踪时的指南针拿出动画修复由配套 Fabric 模组提供，需要更新客户端 `mods/` 中对应 Minecraft 版本的模组 JAR。
 
-如需在结算后恢复对局，请按[对局恢复指南](docs/recovery.md)安装与 Paper 插件和游戏版本匹配的 Java Agent，再开启 `enable-recover`。默认关闭，正常关服续局无需 Agent。
+对局恢复默认关闭。需要时执行 `/mhu config enable-recover true`，插件会自动加载内置的 Recovery Agent。普通安装无需额外 JAR 或启动参数。受限环境和旧版升级见[对局恢复指南](docs/recovery.md)。
 
 ## 命令与配置
 
@@ -132,18 +132,16 @@ docs/                   使用说明、设计与验证记录
 
 构建后在各版本模块的 `build/libs/` 中取得部署 JAR。
 
-| 模块 | 部署产物（当前版本 1.1.0） |
+| 模块 | 部署产物（当前版本 1.1.1） |
 | --- | --- |
-| Paper 1.21.11 | `paper/1.21.11/build/libs/manhunt-universal-paper-mc1.21.11-1.1.0.jar` |
-| Paper 26.3 | `paper/26.3/build/libs/manhunt-universal-paper-mc26.3-1.1.0.jar` |
-| 恢复 Agent 1.21.11 | `agent/1.21.11/build/libs/manhunt-universal-recovery-agent-mc1.21.11-1.1.0.jar` |
-| 恢复 Agent 26.3 | `agent/26.3/build/libs/manhunt-universal-recovery-agent-mc26.3-1.1.0.jar` |
-| Fabric 1.21.11 | `fabric/1.21.11/build/libs/manhunt-universal-fabric-mc1.21.11-1.1.0.jar` |
-| Fabric 26.3 | `fabric/26.3/build/libs/manhunt-universal-fabric-mc26.3-1.1.0.jar` |
+| Paper 1.21.11 | `paper/1.21.11/build/libs/manhunt-universal-paper-mc1.21.11-1.1.1.jar` |
+| Paper 26.3 | `paper/26.3/build/libs/manhunt-universal-paper-mc26.3-1.1.1.jar` |
+| Fabric 1.21.11 | `fabric/1.21.11/build/libs/manhunt-universal-fabric-mc1.21.11-1.1.1.jar` |
+| Fabric 26.3 | `fabric/26.3/build/libs/manhunt-universal-fabric-mc26.3-1.1.1.jar` |
 
 Paper JAR 放到对应版本服务器的 `plugins/`；Fabric JAR 放到对应版本客户端的 `mods/`，并安装 Fabric Loader 和对应版本 Fabric API。不要安装 `-sources.jar` 或 `-dev.jar`，也不需要单独安装 `common`、`protocol` JAR。
 
-恢复 Agent 放在服务端启动目录，通过 JVM 参数 `-javaagent` 加载。插件和模组显示名为 `ManhuntUniversal`，Java 根包为 `com.caxture.manhuntuniversal`。Fabric Mod ID、资源命名空间、协议频道和绑定指南针 PDC 命名空间继续保留兼容标识 `randomanhunt`；管理权限为 `manhuntuniversal.admin`。客户端只安装对应版本的一份配套模组。
+插件和模组显示名为 `ManhuntUniversal`，Java 根包为 `com.caxture.manhuntuniversal`。Fabric Mod ID、资源命名空间、协议频道和绑定指南针 PDC 命名空间继续保留兼容标识 `randomanhunt`；管理权限为 `manhuntuniversal.admin`。客户端只安装对应版本的一份配套模组。
 
 聊天前缀按客户端语言显示为 `穹猎追杀` / `Manhunt Universal`。升级不会自动改写 `plugins/ManhuntUniversal/lang/` 下的旧语言文件；已有服务器请按 [语言更新说明](docs/lobby-config.md) 手动更新相关条目。
 

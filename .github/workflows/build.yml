@@ -32,6 +32,7 @@ jobs:
           path: |
             paper/${{ matrix.minecraft }}/build/libs/*.jar
             fabric/${{ matrix.minecraft }}/build/libs/*.jar
-            agent/${{ matrix.minecraft }}/build/libs/*.jar
+            !**/*-sources.jar
+            !**/*-dev.jar
           if-no-files-found: error
 

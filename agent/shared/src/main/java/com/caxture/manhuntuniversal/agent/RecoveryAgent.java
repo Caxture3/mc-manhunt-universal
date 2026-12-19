@@ -14,8 +14,20 @@ public final class RecoveryAgent implements ClassFileTransformer {
     private static final String OWNER = "com/caxture/manhuntuniversal/agent/Journal";
     private static final Set<String> bound = ConcurrentHashMap.newKeySet();
     private static String version;
+    private static volatile boolean installed;
 
     public static void premain(String args, Instrumentation instrumentation) throws Exception {
+        install(instrumentation, false);
+    }
+
+    public static void agentmain(String args, Instrumentation instrumentation) throws Exception {
+        install(instrumentation, true);
+    }
+
+    private static synchronized void install(Instrumentation instrumentation, boolean dynamic) throws Exception {
+        if (installed) return;
+        if (dynamic && !instrumentation.isRetransformClassesSupported())
+            throw new UnsupportedOperationException("Class retransformation unavailable");
         var location = RecoveryAgent.class.getProtectionDomain().getCodeSource().getLocation();
         try (JarFile jar = new JarFile(new java.io.File(location.toURI()))) {
             version = jar.getManifest().getMainAttributes().getValue("Minecraft-Version");
@@ -29,11 +41,28 @@ public final class RecoveryAgent implements ClassFileTransformer {
             Objects.requireNonNull(bytes).transferTo(out);
         }
         instrumentation.appendToBootstrapClassLoaderSearch(new JarFile(file.toFile()));
-        instrumentation.addTransformer(new RecoveryAgent());
+        var transformer = new RecoveryAgent();
+        instrumentation.addTransformer(transformer, dynamic);
+        try {
+            if (dynamic) {
+                var loaded = new ArrayList<Class<?>>();
+                for (Class<?> candidate : instrumentation.getAllLoadedClasses()) {
+                    String name = candidate.getName().replace('.', '/');
+                    if (!LEVEL.equals(name) && !IO.equals(name)) continue;
+                    if (!instrumentation.isModifiableClass(candidate))
+                        throw new UnmodifiableClassException(candidate.getName());
+                    loaded.add(candidate);
+                }
+                if (!loaded.isEmpty()) instrumentation.retransformClasses(loaded.toArray(Class<?>[]::new));
+            }
+            installed = true;
+        } finally {
+            if (!installed) instrumentation.removeTransformer(transformer);
+        }
     }
 
     public static boolean compatible(String game, String product) {
-        return game.equals(version) && product.equals(RecoveryAgent.class.getPackage().getImplementationVersion())
+        return installed && game.equals(version) && product.equals(RecoveryAgent.class.getPackage().getImplementationVersion())
                 && bound.containsAll(Set.of(LEVEL, IO)) && !bound.contains("failed");
     }
 
