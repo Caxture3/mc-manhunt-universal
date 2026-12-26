@@ -1,5 +1,7 @@
 package com.caxture.manhuntuniversal.config;
 
+import com.caxture.manhuntuniversal.protocol.LocatorBarStyle;
+import static com.caxture.manhuntuniversal.config.ConfigurationValues.LOCATOR_KEY;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -23,6 +25,16 @@ public final class ConfigurationService {
     private IntConsumer runnerCountChanged = ignored -> {};
     private Consumer<BooleanConfigKey> booleanChanged = ignored -> {};
     private Runnable structureUnlockTimesChanged = () -> {};
+    private Consumer<LocatorBarStyle> locatorChanged = ignored -> {};
+
+    public synchronized void onLocatorStyleChanged(Consumer<LocatorBarStyle> listener) {
+        locatorChanged = Objects.requireNonNull(listener);
+    }
+
+    public synchronized LocatorBarStyle locatorStyle() {
+        return effectiveValue == null ? values.locatorStyle() : LocatorBarStyle.parse(effectiveValue.apply(LOCATOR_KEY));
+    }
+
     private Runnable netherCoordinateScaleChanged = () -> {};
     public synchronized void onNetherCoordinateScaleChanged(Runnable listener) {
         netherCoordinateScaleChanged = Objects.requireNonNull(listener);
@@ -67,7 +79,7 @@ public final class ConfigurationService {
         for (var key : IntConfigKey.values()) snapshot = snapshot.with(key, get(key));
         for (var key : BooleanConfigKey.values()) snapshot = snapshot.with(key, get(key));
         for (var key : DecimalConfigKey.values()) snapshot = snapshot.with(key, get(key));
-        return snapshot.with(PlayerStartPositions.fromMap((Map<?,?>) effectiveValue.apply(PlayerStartPositions.KEY)));
+        return snapshot.with(locatorStyle()).with(PlayerStartPositions.fromMap((Map<?,?>) effectiveValue.apply(PlayerStartPositions.KEY)));
     }
 
     public synchronized ConfigurationValues savedValues() { return values; }
@@ -85,7 +97,7 @@ public final class ConfigurationService {
         for(var key:IntConfigKey.values())snapshot=snapshot.with(key,((Number)activeValue.apply(key.configKey())).intValue());
         for(var key:BooleanConfigKey.values())snapshot=snapshot.with(key,(Boolean)activeValue.apply(key.configKey()));
         for(var key:DecimalConfigKey.values())snapshot=snapshot.with(key,((Number)activeValue.apply(key.configKey())).doubleValue());
-        return snapshot.with(PlayerStartPositions.fromMap((Map<?,?>) activeValue.apply(PlayerStartPositions.KEY)));
+        return snapshot.with(locatorStyle()).with(PlayerStartPositions.fromMap((Map<?,?>) activeValue.apply(PlayerStartPositions.KEY)));
     }
 
     public synchronized int get(IntConfigKey key) {
@@ -172,6 +184,7 @@ public final class ConfigurationService {
             var bool = BooleanConfigKey.find(entry.getKey()).orElse(null);
             var decimal = DecimalConfigKey.find(entry.getKey()).orElse(null);
             if(entry.getKey().equals(PlayerStartPositions.KEY))candidate=candidate.with(PlayerStartPositions.fromMap((Map<?,?>)entry.getValue()));
+            else if (LOCATOR_KEY.equals(entry.getKey())) candidate = candidate.with(LocatorBarStyle.parse(entry.getValue()));
             else if (integer != null) candidate = candidate.with(integer, ((Number) entry.getValue()).intValue());
             else if (bool != null) candidate = candidate.with(bool, (Boolean) entry.getValue());
             else if (decimal != null) candidate = candidate.with(decimal, ((Number) entry.getValue()).doubleValue());
@@ -184,6 +197,7 @@ public final class ConfigurationService {
         return true;
     }
     public synchronized void effectiveChanged(Set<String> keys) {
+        if (keys.contains(LOCATOR_KEY)) locatorChanged.accept(locatorStyle());
         if (keys.contains(IntConfigKey.NETHER_COORDINATE_SCALE.configKey())) netherCoordinateScaleChanged.run();
         if (keys.contains(IntConfigKey.RUNNER_COUNT.configKey())) runnerCountChanged.accept(get(IntConfigKey.RUNNER_COUNT));
         for (var key : BooleanConfigKey.values()) if (keys.contains(key.configKey())) booleanChanged.accept(key);
@@ -203,6 +217,7 @@ public final class ConfigurationService {
             raw.put(key.configKey(), yaml.get(key.configKey()));
         }
         raw.put(PlayerStartPositions.KEY, plain(yaml.get(PlayerStartPositions.KEY)));
+        if (yaml.contains(LOCATOR_KEY)) raw.put(LOCATOR_KEY, yaml.get(LOCATOR_KEY));
         Set<String> warned = new HashSet<>();
         return ConfigurationValues.fromRaw(raw, key -> {
             if (warned.add(key)) {
@@ -214,6 +229,10 @@ public final class ConfigurationService {
 
     private void persistMissingDefaults() {
         boolean changed = false;
+        if (!yaml.contains(LOCATOR_KEY)) {
+            yaml.set(LOCATOR_KEY, values.locatorStyle().id());
+            changed = true;
+        }
         if(!yaml.contains(PlayerStartPositions.KEY)){yaml.set(PlayerStartPositions.KEY, PlayerStartPositions.defaults().toMap());changed=true;}
         for (IntConfigKey key : IntConfigKey.values()) {
             if (!yaml.contains(key.configKey())) {

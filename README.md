@@ -26,6 +26,22 @@
 
 `hunter-start-wait-seconds` 默认0秒；开启开局重置后，猎人传送完成进入统一的失明/冻结等待，结束后才发追踪指南针。`player-start-pos` 分别配置两队的世界出生点、个人重生点或按顺序循环使用的自定义位置，并提供点击编辑。两项在倒计时开始时冻结，详见[开局位置与猎人等待](docs/start-setup.md)。
 
+### 玩家定位栏
+
+管理员可用 `/mhu config bar-locator-style head` 切换样式。设置保存后立即对所有世界生效，空闲和游戏中均适用。插件启动、世界加载和对局恢复后也会按当前配置同步原版定位栏游戏规则。
+
+| `bar-locator-style` | 原版定位栏 | 玩家标记 |
+| --- | --- | --- |
+| `head`（默认） | 开启 | 配套 Fabric 模组 1.1.6 起显示带原版颜色边框的玩家头像。缺少模组或玩家资料时保留原版彩点 |
+| `color` | 开启 | 原版彩点 |
+| `hidden` | 关闭 | 无 |
+
+头像只替换原版已显示的玩家标记，沿用原版定位条件和高低箭头。无需另装 HeadTracker。连接未同步样式的服务器时使用原版显示。已有外部语言文件不会被改写，可在 `config.name` 下手动补充 `bar-locator-style`，中文为“定位栏样式”，英文为“Locator bar style”。
+
+头像绘制改编自 [Kart-Modding/HeadTracker](https://github.com/Kart-Modding/HeadTracker/blob/719a2c7d7e963a6fe46f6f93f47d869a27716c6f/src/main/java/dev/karton/headtracker/mixin/LocatorBarRendererMixin.java)，Copyright © 2026 Kartonekk。[MIT 许可证](fabric/shared/src/main/resources/META-INF/licenses/HeadTracker-LICENSE.txt) 随 Fabric 模组分发。
+
+### 角色设置
+
 两个角色配置互相独立，均默认为 `false`：
 
 | 配置项 | 开启后的行为 |
@@ -132,12 +148,12 @@ docs/                   使用说明、设计与验证记录
 
 构建后在各版本模块的 `build/libs/` 中取得部署 JAR。
 
-| 模块 | 部署产物（当前版本 1.1.5） |
+| 模块 | 部署产物（当前版本 1.1.6） |
 | --- | --- |
-| Paper 1.21.11 | `paper/1.21.11/build/libs/manhunt-universal-paper-mc1.21.11-1.1.5.jar` |
-| Paper 26.3 | `paper/26.3/build/libs/manhunt-universal-paper-mc26.3-1.1.5.jar` |
-| Fabric 1.21.11 | `fabric/1.21.11/build/libs/manhunt-universal-fabric-mc1.21.11-1.1.5.jar` |
-| Fabric 26.3 | `fabric/26.3/build/libs/manhunt-universal-fabric-mc26.3-1.1.5.jar` |
+| Paper 1.21.11 | `paper/1.21.11/build/libs/manhunt-universal-paper-mc1.21.11-1.1.6.jar` |
+| Paper 26.3 | `paper/26.3/build/libs/manhunt-universal-paper-mc26.3-1.1.6.jar` |
+| Fabric 1.21.11 | `fabric/1.21.11/build/libs/manhunt-universal-fabric-mc1.21.11-1.1.6.jar` |
+| Fabric 26.3 | `fabric/26.3/build/libs/manhunt-universal-fabric-mc26.3-1.1.6.jar` |
 
 Paper JAR 放到对应版本服务器的 `plugins/`；Fabric JAR 放到对应版本客户端的 `mods/`，并安装 Fabric Loader 和对应版本 Fabric API。不要安装 `-sources.jar` 或 `-dev.jar`，也不需要单独安装 `common`、`protocol` JAR。
 

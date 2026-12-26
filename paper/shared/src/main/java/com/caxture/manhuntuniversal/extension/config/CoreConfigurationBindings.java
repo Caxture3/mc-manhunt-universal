@@ -3,6 +3,8 @@ package com.caxture.manhuntuniversal.extension.config;
 import com.caxture.manhuntuniversal.api.LocalizedText;
 import com.caxture.manhuntuniversal.api.config.*;
 import com.caxture.manhuntuniversal.config.*;
+import com.caxture.manhuntuniversal.protocol.LocatorBarStyle;
+import static com.caxture.manhuntuniversal.config.ConfigurationValues.LOCATOR_KEY;
 import java.util.*;
 import java.util.function.*;
 
@@ -32,6 +34,9 @@ public final class CoreConfigurationBindings {
         for (var key : DecimalConfigKey.values()) registry.registerCore(definition(key.configKey(), names.apply(key.configKey()),
                 key.defaultValue(), ConfigTypes.decimals(key.minimum(), key.maximum()), () -> configuration.savedValues().get(key),
                 value -> configuration.commitRaw(Map.of(key.configKey(), value)), ConfigTiming.IMMEDIATE, "s"));
+        registry.registerCore(definition(LOCATOR_KEY, names.apply(LOCATOR_KEY), LocatorBarStyle.HEAD.id(),
+                ConfigTypes.enumeration(LocatorBarStyle.OPTIONS), () -> configuration.savedValues().locatorStyle().id(),
+                value -> configuration.commitRaw(Map.of(LOCATOR_KEY, value)), ConfigTiming.IMMEDIATE, ""));
         registry.registerCore(definition(PlayerStartPositions.KEY,names.apply(PlayerStartPositions.KEY+".title"),PlayerStartPositions.defaults().toMap(),PlayerStartPositions.type(),
                 ()->configuration.savedValues().playerStartPositions().toMap(),value->configuration.commitRaw(Map.of(PlayerStartPositions.KEY,value)),ConfigTiming.NEXT_MATCH,""));
         Map<String, ConfigField<?>> fields = new LinkedHashMap<>();

@@ -1,5 +1,6 @@
 package com.caxture.manhuntuniversal.config;
 
+import com.caxture.manhuntuniversal.protocol.LocatorBarStyle;
 import java.util.EnumMap;
 import java.util.Map;
 import java.util.Objects;
@@ -9,16 +10,19 @@ public final class ConfigurationValues {
     private final EnumMap<IntConfigKey, Integer> integers;
     private final EnumMap<BooleanConfigKey, Boolean> booleans;
     private final EnumMap<DecimalConfigKey, Double> decimals;
+    public static final String LOCATOR_KEY = "bar-locator-style";
+    private final LocatorBarStyle locatorStyle;
     private final PlayerStartPositions startPositions;
 
     private ConfigurationValues(
             Map<IntConfigKey, Integer> integers,
             Map<BooleanConfigKey, Boolean> booleans,
-            Map<DecimalConfigKey, Double> decimals, PlayerStartPositions startPositions
+            Map<DecimalConfigKey, Double> decimals, PlayerStartPositions startPositions, LocatorBarStyle locatorStyle
     ) {
         this.integers = new EnumMap<>(integers);
         this.booleans = new EnumMap<>(booleans);
         this.decimals = new EnumMap<>(decimals);
+        this.locatorStyle = Objects.requireNonNull(locatorStyle);
         this.startPositions = Objects.requireNonNull(startPositions);
     }
 
@@ -35,7 +39,7 @@ public final class ConfigurationValues {
         for (DecimalConfigKey key : DecimalConfigKey.values()) {
             decimals.put(key, key.defaultValue());
         }
-        return new ConfigurationValues(integers, booleans, decimals, PlayerStartPositions.defaults());
+        return new ConfigurationValues(integers, booleans, decimals, PlayerStartPositions.defaults(), LocatorBarStyle.HEAD);
     }
 
     public static ConfigurationValues fromRaw(Map<String, Object> raw, Consumer<String> warning) {
@@ -79,7 +83,15 @@ public final class ConfigurationValues {
         PlayerStartPositions positions;
         try { positions = raw.get(PlayerStartPositions.KEY) instanceof Map<?,?> map ? PlayerStartPositions.fromMap(map) : PlayerStartPositions.defaults(); }
         catch(RuntimeException error){positions=PlayerStartPositions.defaults();warning.accept(PlayerStartPositions.KEY);}
-        return new ConfigurationValues(integers, booleans, decimals, positions);
+        LocatorBarStyle style = defaults.locatorStyle;
+        if (raw.containsKey(LOCATOR_KEY)) {
+            try {
+                style = LocatorBarStyle.parse(raw.get(LOCATOR_KEY));
+            } catch (IllegalArgumentException invalid) {
+                warning.accept(LOCATOR_KEY);
+            }
+        }
+        return new ConfigurationValues(integers, booleans, decimals, positions, style);
     }
 
     private static boolean isIntegerNumber(Object candidate) {
@@ -108,14 +120,14 @@ public final class ConfigurationValues {
         }
         EnumMap<IntConfigKey, Integer> updated = new EnumMap<>(integers);
         updated.put(key, value);
-        return new ConfigurationValues(updated, booleans, decimals, startPositions);
+        return new ConfigurationValues(updated, booleans, decimals, startPositions, locatorStyle);
     }
 
     public ConfigurationValues with(BooleanConfigKey key, boolean value) {
         Objects.requireNonNull(key, "key");
         EnumMap<BooleanConfigKey, Boolean> updated = new EnumMap<>(booleans);
         updated.put(key, value);
-        return new ConfigurationValues(integers, updated, decimals, startPositions);
+        return new ConfigurationValues(integers, updated, decimals, startPositions, locatorStyle);
     }
 
     public ConfigurationValues with(DecimalConfigKey key, double value) {
@@ -125,11 +137,17 @@ public final class ConfigurationValues {
         }
         EnumMap<DecimalConfigKey, Double> updated = new EnumMap<>(decimals);
         updated.put(key, value);
-        return new ConfigurationValues(integers, booleans, updated, startPositions);
+        return new ConfigurationValues(integers, booleans, updated, startPositions, locatorStyle);
     }
 
     public PlayerStartPositions playerStartPositions(){return startPositions;}
-    public ConfigurationValues with(PlayerStartPositions positions){return new ConfigurationValues(integers,booleans,decimals,positions);}
+    public ConfigurationValues with(PlayerStartPositions positions){return new ConfigurationValues(integers,booleans,decimals,positions,locatorStyle);}
+
+    public LocatorBarStyle locatorStyle() { return locatorStyle; }
+
+    public ConfigurationValues with(LocatorBarStyle style) {
+        return new ConfigurationValues(integers, booleans, decimals, startPositions, style);
+    }
 
     public TrackingSettings trackingSettings() {
         return new TrackingSettings(

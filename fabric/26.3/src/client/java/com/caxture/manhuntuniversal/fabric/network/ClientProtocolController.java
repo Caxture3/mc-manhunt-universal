@@ -1,6 +1,8 @@
 package com.caxture.manhuntuniversal.fabric.network;
 
 import com.caxture.manhuntuniversal.fabric.recovery.RecoveryCamera;
+import com.caxture.manhuntuniversal.fabric.render.LocatorHeads;
+import com.caxture.manhuntuniversal.protocol.LocatorBarStyle;
 import com.caxture.manhuntuniversal.fabric.ui.CompassTrackingSelectionScreen;
 import com.caxture.manhuntuniversal.protocol.ClientHello;
 import com.caxture.manhuntuniversal.protocol.ProtocolCodec;
@@ -41,6 +43,9 @@ public final class ClientProtocolController {
         PayloadTypeRegistry.serverboundPlay().register(MainChannelPayload.TYPE, MainChannelPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(MainChannelPayload.TYPE, MainChannelPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(RecoveryCameraPayload.TYPE, RecoveryCameraPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(LocatorStylePayload.TYPE, LocatorStylePayload.CODEC);
+        ClientPlayNetworking.registerGlobalReceiver(LocatorStylePayload.TYPE,
+                (payload, context) -> LocatorHeads.update(payload.style()));
         ClientPlayNetworking.registerGlobalReceiver(RecoveryCameraPayload.TYPE,
                 (payload, context) -> RecoveryCamera.update(payload.locked()));
         ClientPlayNetworking.registerGlobalReceiver(MainChannelPayload.TYPE,
@@ -132,6 +137,7 @@ public final class ClientProtocolController {
 
     private void disconnect() {
         RecoveryCamera.update(false);
+        LocatorHeads.update(LocatorBarStyle.COLOR);
         compatible = false;
         handshakeResolved = false;
         retryTicks = 0;

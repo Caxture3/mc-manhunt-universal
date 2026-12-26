@@ -126,6 +126,7 @@ config:
       bastion_remnant: "Bastion remnant unlock time (seconds)"
       nether_fortress: "Nether fortress unlock time (seconds)"
       trial_chambers: "Trial Chambers unlock time (seconds)"
+    bar-locator-style: "Locator bar style"
     enable-recover: "Enable match recovery"
     force-random-roles: "Force random role assignment"
     hide-role-assignments: "Hide role assignments"

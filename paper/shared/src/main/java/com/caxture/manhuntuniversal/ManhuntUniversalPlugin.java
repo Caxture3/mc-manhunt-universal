@@ -2,6 +2,7 @@ package com.caxture.manhuntuniversal;
 
 import com.caxture.manhuntuniversal.command.MhuCommand;
 import com.caxture.manhuntuniversal.command.TeamSelectionPresenter;
+import com.caxture.manhuntuniversal.client.LocatorBarController;
 import com.caxture.manhuntuniversal.client.PaperTrackingClientPublisher;
 import com.caxture.manhuntuniversal.config.ConfigurationService;
 import com.caxture.manhuntuniversal.config.BooleanConfigKey;
@@ -116,6 +117,7 @@ public final class ManhuntUniversalPlugin extends JavaPlugin {
                 blindness, playerReset, activeGame, tracking, clock);
         extensionApi = new PaperExtensionService(this, gameManager, gameStart, activeGame, clock);
         var configurationRegistry = extensionApi.installConfiguration(configuration, language);
+        new LocatorBarController(this, configuration);
         extensionApi.installIdentity(this, identity);
         extensionApi.installTracking(this, tracking, clientPublisher);
         activeGame.setExtensionHooks(extensionApi);

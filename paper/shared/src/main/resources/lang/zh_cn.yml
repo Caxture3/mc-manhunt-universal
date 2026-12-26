@@ -126,6 +126,7 @@ config:
       bastion_remnant: "堡垒遗迹解锁时间（秒）"
       nether_fortress: "下界堡垒解锁时间（秒）"
       trial_chambers: "试炼密室解锁时间（秒）"
+    bar-locator-style: "定位栏样式"
     enable-recover: "启用对局恢复"
     force-random-roles: "强制随机分配角色"
     hide-role-assignments: "隐藏角色分配"

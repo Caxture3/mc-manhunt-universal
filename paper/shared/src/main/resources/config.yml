@@ -1,5 +1,6 @@
 runner-count: 1
 enable-recover: false
+bar-locator-style: head
 force-random-roles: false
 hide-role-assignments: false
 runner-compass-enabled: true
