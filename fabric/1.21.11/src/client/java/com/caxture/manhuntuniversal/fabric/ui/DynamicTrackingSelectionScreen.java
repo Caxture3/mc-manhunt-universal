@@ -3,7 +3,6 @@ package com.caxture.manhuntuniversal.fabric.ui;
 import com.caxture.manhuntuniversal.protocol.*;
 import com.caxture.manhuntuniversal.common.CountdownText;
 import com.mojang.blaze3d.platform.cursor.CursorTypes;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -24,7 +23,7 @@ public final class DynamicTrackingSelectionScreen extends Screen {
     private final Runnable cancel;
     private boolean completed;
     public DynamicTrackingSelectionScreen(DynamicTrackingOpen request, BiConsumer<String,Long> choice, Runnable cancel) {
-        super(Component.translatable(CompassSelectorLanguage.titleKey(Minecraft.getInstance().getLanguageManager().getSelected())));
+        super(SelectorTitle.create());
         session = request.sessionId(); authorization = request.authorizationId(); this.choice = Objects.requireNonNull(choice); this.cancel = Objects.requireNonNull(cancel);
         state = new SelectorPageState(request.directoryRevision(),request.currentSelection(),request.targets(),System.nanoTime());
     }

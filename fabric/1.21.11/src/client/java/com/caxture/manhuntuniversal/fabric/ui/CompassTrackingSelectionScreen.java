@@ -9,7 +9,6 @@ import com.mojang.blaze3d.platform.cursor.CursorTypes;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -32,8 +31,7 @@ public final class CompassTrackingSelectionScreen extends Screen {
     public CompassTrackingSelectionScreen(TrackingSelectionOpen request,
                                           Consumer<TrackingSelectionTarget> selectionHandler,
                                           Runnable cancelHandler) {
-        super(Component.translatable(CompassSelectorLanguage.titleKey(
-                Minecraft.getInstance().getLanguageManager().getSelected())));
+        super(SelectorTitle.create());
         this.sessionId = request.sessionId();
         this.authorizationId = request.authorizationId();
         this.currentSelection = request.currentSelection();

@@ -1,20 +1,29 @@
 package com.caxture.manhuntuniversal.fabric.ui;
 
-import java.util.Locale;
+import com.caxture.manhuntuniversal.common.LanguageCodes;
 
-public final class CompassSelectorLanguage {
-    private static final String TITLE_KEY = "randomanhunt.tracking_selector.title.";
+public enum CompassSelectorLanguage {
+    CHINESE("zh", "选择追踪目标"),
+    ENGLISH("en", "Select Tracking Target");
 
-    private CompassSelectorLanguage() {
+    private final String key;
+    private final String fallback;
+
+    CompassSelectorLanguage(String suffix, String fallback) {
+        this.key = "randomanhunt.tracking_selector.title." + suffix;
+        this.fallback = fallback;
     }
 
+    // Some clients report the default English selection while displaying Chinese resources.
+    public static CompassSelectorLanguage select(String loaded, String selected, String configured) {
+        return LanguageCodes.isChinese(loaded) || LanguageCodes.isChinese(selected)
+                || LanguageCodes.isChinese(configured) ? CHINESE : ENGLISH;
+    }
+
+    public String titleKey() { return key; }
+    public String fallback() { return fallback; }
+
     public static String titleKey(String locale) {
-        if (locale == null) {
-            return TITLE_KEY + "en";
-        }
-        String normalized = locale.toLowerCase(Locale.ROOT);
-        return TITLE_KEY + (normalized.equals("zh")
-                || normalized.startsWith("zh_")
-                || normalized.startsWith("zh-") ? "zh" : "en");
+        return select(locale, null, null).titleKey();
     }
 }
