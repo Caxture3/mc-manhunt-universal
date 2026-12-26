@@ -111,7 +111,7 @@ api.tracking().register(owner, new TrackingTargetDefinition(
 
 ## Fabric 与资源包
 
-选择协议升级为 **3**，hello 外形、频道和 Mod ID 保留；版本不匹配、未安装模组或发送失败时回退 Paper Dialog。两种菜单使用同一份服务端目录；已安装模组每页最多四个等宽选项，可翻页，保持选中项和实时锁定倒计时。旧协议客户端不会收到动态目录。
+选择协议升级为 **3**，保留 hello 格式和频道；版本不匹配、未安装模组或发送失败时回退 Paper Dialog。两种菜单使用同一份服务端目录；已安装模组每页最多四个等宽选项，可翻页，保持选中项和实时锁定倒计时。旧协议客户端不会收到动态目录。
 
 扩展可选择内置主题、ARGB 颜色、原版物品图标，或指定现有资源 ID（例如 `example:textures/gui/checkpoint.png`）。自定义材质可放在服务端资源包的 `assets/example/textures/gui/checkpoint.png`，由服务器原有资源包机制提供，制作、托管及玩家接受由服主负责。协议不传图片、URL、NBT 或客户端代码。
 

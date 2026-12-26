@@ -1,6 +1,6 @@
 # 项目约束
 
-- 本轮产品 1.1.1，SDK 1.3.0，追踪协议 3。此条优先于下方历史版本记录。后续每一轮产品开发完成前自动执行一次 ./gradlew bumpPatch（下一轮 1.1.2），再分别验证两版。普通构建、重复验证及同轮修复不递增。SDK 单独维护。
+- 本轮产品 1.1.2，SDK 1.3.0，追踪协议 3。此条优先于下方历史版本记录。后续每一轮产品开发完成前自动执行一次 ./gradlew bumpPatch（下一轮 1.1.3），再分别验证两版。普通构建、重复验证及同轮修复不递增。SDK 单独维护。
 - 完成修改并通过相应验证后自动创建本地Git提交；不执行push。
 - enable-recover 默认 false，IMMEDIATE。正常关服续局独立于整服回滚。恢复仅允许实测通过的 Paper 构建与匹配的内置 Java Agent。每版只交付 Paper 插件和 Fabric 模组，Agent 为内部构建模块。启用记录或存在可恢复点时才自动加载，启动兜底使用同一 Paper 插件 JAR 的 -javaagent 参数，加载失败仅禁用恢复。每 5 秒尝试一次，仅选结束前 15 秒内的完整快照，正式开局才废弃上一局恢复点。恢复事务使用新会话 UUID，先验证扩展依赖，失败回到安全副本，未解决的事务保持冻结。更改原生恢复适配必须在隔离存档验证，不可用正式服数据测试。
 
@@ -17,7 +17,7 @@
 - `blaze-rod-looting-level=0`（0–5）仅 RUNNING 对玩家实际造成的烈焰人死亡提供虚拟最低抢夺，按原版 `0/1 + round(float*level)` 重算普通棒；取配置与现有等级较高者，不改武器/经验/其他材料，环境和宠物击杀不借玩家装备，取消死亡/关闭生物掉落不补发。标准原版表语义，自定义同类普通棒来源不可完全识别。
 - 可选优化仅 RUNNING 生效：`ore-fortune-level=0`（0–10，虚拟工具查询原版矿物掉落，不修改玩家工具）、`adjust-piglin-bartering=false`（单结果，64 金期望 16 珍珠/10 黑曜石/3 普通与喷溅抗火，其他结果保持相对比例）、`hunter-end-restriction-enabled=false`（存活速通者实际进入末地后本局永久解锁猎人放眼和进入限制）。
 - `runner-structure-tracker-unlock-time` 为 village/bastion_remnant/nether_fortress/trial_chambers 的单个配置映射，前三项整数秒默认 0，trial_chambers 默认 -1，-1 禁用。按正式 startedAt 计时，修改即时重算；全禁用不发速通者指南针，猎人指南针不受影响。禁用项隐藏、锁定项不可选择，服务端独立校验授权与解锁；Fabric 剩余选项等宽、中心倒计时且锁定不 hover 提亮，原版 Dialog 同步倒计时并正确处理 Esc。
-- 动态目标选择协议升级至 3，频道和 Mod ID 仍保留；旧模组或旧服务端不匹配时回退 Paper Dialog。公共 API/SDK 为 1.1.0，按用户“开始”的明确授权实施已保存的合并标准；旧客户端回退 Dialog。
+- 动态目标选择协议升级至 3，保留原通信频道；旧模组或旧服务端不匹配时回退 Paper Dialog。公共 API/SDK 为 1.1.0，按用户“开始”的明确授权实施已保存的合并标准；旧客户端回退 Dialog。
 - 追踪性能：静态结构精确输入共享缓存/合并，原版定位仍同步；传送门 POI 按列主线程读取（含未加载区块 POI，不生成方块区块），全局每 tick 最多 64 列/2ms 软预算，后台只筛选不可变坐标。保留三维最近与配置半径；共享订阅取消、门变化后每列静默2tick失效、世界卸载及对局清理必须阻止过期提交。
 - 下界要塞先按既有逻辑选定结构，再优先追踪其中三维距离最近的已确认烈焰人刷怪笼；不可借用另一座要塞的刷怪笼，没有有效目标则回退结构位置。两版适配器从 MonsterThrone 元数据提取候选，共享最多两项异步无生成区块加载，主线程验证实际 SPAWNER/BLAZE；已加载目标每秒复核，高频距离刷新仅读缓存，不扫描整座要塞。
 - `tracking-distance-refresh-seconds=1.0` 为实时小数配置（0.1～60.0秒，20TPS向上取整，最低2tick）；仅刷新距离显示，不增加定位/背包/Dialog维护频率。长间隔缓存文本保活。附近结构按实际部件校正最近目标，读取已加载引用，缺失的已生成起始区块最多2项异步补读，不生成地形，I/O完成前不得因对局清理提前释放并发配额。
@@ -31,7 +31,7 @@
 - 依赖坐标统一放在 `gradle/libs.versions.toml`。1.21.11 模块编译为 Java 21，26.3 模块编译为 Java 25。
 - Fabric 1.21.11 使用 remap Loom 和 Mojang mappings；26.3 使用非 remap Loom。两者必须独立验证。
 - 修改构建后执行 Gradle 构建并检查产物；实际游戏运行验证与编译验证分别记录，不得混称。
-- 构建产物名称保持 `manhunt-universal-*`。命令为 `/mhu`，无 `/rmh` 别名；未强制随机时 join 对所有玩家开放，其他管理子命令使用 `manhuntuniversal.admin`（旧节点移除）。用户后续指定 Java 根包为 `com.caxture.manhuntuniversal`；`randomanhunt` 仅继续用作协议/资源/PDC 命名空间及 Mod ID 等兼容标识。
+- 构建产物名称保持 `manhunt-universal-*`。命令为 `/mhu`，无 `/rmh` 别名；未强制随机时 join 对所有玩家开放，其他管理子命令使用 `manhuntuniversal.admin`（旧节点移除）。用户后续指定 Java 根包为 `com.caxture.manhuntuniversal`；Fabric Mod ID 自 1.1.2 起仅为 `manhuntuniversal`，不声明旧 ID 别名。`randomanhunt` 仅继续用作协议/资源/PDC 命名空间等兼容标识。
 - 本地化前缀为英文 `Manhunt Universal`、中文 `穹猎追杀`。结算文本不再生成或展示轮次历史，内部历史结构保留。
 - 配置列表显示本地化名称，hover 显示内部键；布尔点击实时检查权限和当前值，数值点击预填带末尾空格的 `/mhu config <key> `。
 - 不自动修改服务器上已有的外部语言文件；新默认文本和键仅写入仓库内置资源，并提供手动更新说明。

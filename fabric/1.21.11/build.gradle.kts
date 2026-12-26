@@ -9,7 +9,7 @@ extra["fabricApiVersion"] = libs.versions.fabric.api12111.get()
 loom {
     splitEnvironmentSourceSets()
     mods {
-        create("randomanhunt") {
+        create("manhuntuniversal") {
             sourceSet(sourceSets.main.get())
             sourceSet(sourceSets["client"])
         }

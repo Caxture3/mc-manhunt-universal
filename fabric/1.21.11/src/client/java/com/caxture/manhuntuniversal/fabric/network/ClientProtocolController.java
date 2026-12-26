@@ -76,7 +76,7 @@ public final class ClientProtocolController {
                 }
             });
         } catch (IllegalArgumentException exception) {
-            logger.warn("Ignored malformed RandoManhunt payload", exception);
+            logger.warn("Ignored malformed ManhuntUniversal payload", exception);
         }
     }
 
@@ -125,7 +125,7 @@ public final class ClientProtocolController {
                 && hello.protocolVersion() == ProtocolConstants.VERSION;
         if (!compatible) {
             closeAnySelector();
-            logger.warn("RandoManhunt protocol mismatch: client={}, server={}",
+            logger.warn("ManhuntUniversal protocol mismatch: client={}, server={}",
                     ProtocolConstants.VERSION, hello.protocolVersion());
         }
     }

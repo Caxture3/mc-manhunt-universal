@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "id": "randomanhunt",
+  "id": "manhuntuniversal",
   "version": "${version}",
   "name": "ManhuntUniversal",
   "description": "Optional companion UI for the ManhuntUniversal Paper plugin.",
