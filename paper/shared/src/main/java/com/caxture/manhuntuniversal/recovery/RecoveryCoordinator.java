@@ -1,5 +1,6 @@
 package com.caxture.manhuntuniversal.recovery;
 
+import com.caxture.manhuntuniversal.command.MhuCommand;
 import com.caxture.manhuntuniversal.config.BooleanConfigKey;
 import com.caxture.manhuntuniversal.config.ConfigurationService;
 import com.caxture.manhuntuniversal.extension.PaperExtensionService;
@@ -63,7 +64,7 @@ public final class RecoveryCoordinator implements Listener, AutoCloseable {
         this.language = language;
         this.clock = clock;
         this.store = new RecoveryStore(plugin.getDataFolder().toPath().resolve("recovery"));
-        active.onRecoveryBoundary(this::started,this::ended);
+        active.onRecoveryBoundary(session -> started(session,true),this::ended);
         plugin.getServer().getPluginManager().registerEvents(this,plugin);
         plugin.getServer().getScheduler().runTaskTimer(plugin,this::tick,1,1);
         try {
@@ -84,11 +85,12 @@ public final class RecoveryCoordinator implements Listener, AutoCloseable {
             pinned = index.point;
             bytes = index.bytes;
             latest = pinned == null ? null : pinned.at();
-            games.activeSession().filter(g -> g.state() == SessionState.RUNNING).ifPresent(this::started);
+            games.activeSession().filter(g -> g.state() == SessionState.RUNNING).ifPresent(session -> started(session,false));
             if (match == null) configurationChanged();
         }, error -> { checking = false; recordingError(error); });
     }
 
+    private record Baseline(int slots,long bytes,long millis) {}
     private record Index(RecoveryStore.Point point,long bytes,boolean interrupted) {}
 
     public boolean quarantined() { return blocked; }
@@ -99,6 +101,13 @@ public final class RecoveryCoordinator implements Listener, AutoCloseable {
         detail = description;
         api.recovery().statusUpdate(state.toUpperCase(Locale.ROOT),description,latest,bytes,skips);
     }
+    private void notifyAdmins(String key, Map<String,String> values) {
+        language.send(Bukkit.getConsoleSender(),key,values);
+        for (var player : Bukkit.getOnlinePlayers()) {
+            if (player.hasPermission(MhuCommand.ADMIN_PERMISSION)) language.send(player,key,values);
+        }
+    }
+
     private void quarantine(String reason) {
         blocked = true;
         api.recoveryBusy(true);
@@ -118,7 +127,7 @@ public final class RecoveryCoordinator implements Listener, AutoCloseable {
         if (attachFailed) throw new IllegalStateException("Missing or incompatible Recovery Agent");
         if (!EmbeddedAgent.present()) {
             attaching = true;
-            update("preparing","");
+            update("preparing",RecoveryProgress.ATTACHING);
             plugin.getLogger().info("Loading embedded Recovery Agent");
             async(() -> {
                 EmbeddedAgent.attach();
@@ -165,7 +174,7 @@ public final class RecoveryCoordinator implements Listener, AutoCloseable {
         }
     }
 
-    private void started(GameSession session) {
+    private void started(GameSession session, boolean newMatch) {
         boolean warm = enabled() && recording != null && match == null;
         if (!warm) stopRecording();
         match = session.id();
@@ -180,11 +189,15 @@ public final class RecoveryCoordinator implements Listener, AutoCloseable {
         }, size -> { if (id.equals(match)) bytes = size; },
                 failure -> { if (id.equals(match)) recordingError(failure); });
         configurationChanged();
+        if (phase.equals("standby")) update("preparing",RecoveryProgress.FIRST);
+        else if (newMatch && enabled()) {
+            notifyAdmins("recovery.start-warning",Map.of());
+        }
     }
 
     private void startRecording() {
         long token = ++epoch;
-        update("preparing","");
+        update("preparing",RecoveryProgress.BUILDING);
         RecoveryWorlds view = new RecoveryWorlds(chunks);
         recording = view;
         chunks.recording(true);
@@ -192,19 +205,25 @@ public final class RecoveryCoordinator implements Listener, AutoCloseable {
         initial = true;
         next = 0;
         var source = players;
+        long started = System.nanoTime();
         async(() -> {
             store.resetStage();
-            if (token != epoch) return 0L;
-            view.baseline(store,() -> token != epoch);
-            if (token == epoch) store.stage(source.offline(),Set.of());
-            return store.bytes();
-        }, size -> {
-            if (token != epoch) return;
-            bytes = size;
+            if (token != epoch) return null;
+            int slots = view.baseline(store,() -> token != epoch);
+            if (token != epoch) return null;
+            store.stage(source.offline(),Set.of());
+            return new Baseline(slots,store.bytes(),TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-started));
+        }, result -> {
+            if (token != epoch || result == null) return;
+            bytes = result.bytes();
             writing = false;
-            if (match == null) update("standby","");
             next = 0;
+            if (match == null) update("standby","");
+            else update("preparing",RecoveryProgress.FIRST);
+            notifyAdmins("recovery.baseline-ready",Map.of("ms",Long.toString(result.millis()),
+                    "slots",Integer.toString(result.slots())));
         }, failure -> { if (token == epoch) recordingError(failure); });
+        notifyAdmins("recovery.baseline-start",Map.of());
     }
 
     private void stopRecording() {
@@ -220,6 +239,7 @@ public final class RecoveryCoordinator implements Listener, AutoCloseable {
     private void ended(GameSession session) {
         if (!session.id().equals(match)) return;
         Instant cutoff = clock.instant();
+        String cause = RecoveryProgress.atEnd(phase,detail,latest,cutoff,enabled());
         stopRecording();
         match = null;
         long token = epoch;
@@ -232,9 +252,14 @@ public final class RecoveryCoordinator implements Listener, AutoCloseable {
             pinned = index.point;
             bytes = index.bytes;
             latest = pinned == null ? null : pinned.at();
-            if (pinned == null && enabled() && attachFailed) update("unavailable","Missing or incompatible Recovery Agent");
-            else if (pinned == null && !enabled()) update("disabled","No complete snapshot within 15 s");
-            else update(pinned == null ? "unavailable" : "ready",pinned == null ? "No complete snapshot within 15 s" : "");
+            if (pinned != null) update("ready","");
+            else {
+                String reason = attachFailed && enabled() ? "Missing or incompatible Recovery Agent" : cause;
+                update(enabled() ? "unavailable" : "disabled",reason);
+                if (enabled() || !reason.equals(RecoveryProgress.DISABLED))
+                    plugin.getLogger().warning("Recovery point unavailable for " + session.id() + " - " + reason
+                            + " (skipped=" + skips + ")");
+            }
         }, failure -> { if (token == epoch) recordingError(failure); });
     }
 
@@ -283,12 +308,17 @@ public final class RecoveryCoordinator implements Listener, AutoCloseable {
             writing = true;
             long millis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-started);
             long before = bytes;
+            boolean first = latest == null;
+            boolean completingBaseline = initial;
             async(() -> {
                 var deleted = new HashSet<String>();
                 values.put("core",RecoveryCheckpoint.encode(checkpoint));
                 view.encode(changes,values,deleted);
                 if (!chunks.stable(changes)) return -1L;
+                if (completingBaseline) RegionIndex.stageInitialChunks(values,store);
                 store.commit(id,at,values,deleted);
+                if (first) plugin.getLogger().info("First recovery snapshot committed for " + id + " at " + at
+                        + " in " + TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-started) + " ms");
                 return store.bytes();
             }, size -> {
                 if (token != epoch) return;
@@ -303,6 +333,7 @@ public final class RecoveryCoordinator implements Listener, AutoCloseable {
                 bytes = size;
                 writing = false;
                 update("recording","");
+                if (first) notifyAdmins("recovery.first-ready",Map.of());
                 plugin.getLogger().log(Boolean.getBoolean("mhu.recovery.metrics") ? Level.INFO : Level.FINE,
                         "Recovery capture ms=" + millis + " delta=" + (size-before)
                         + " dirty=" + changes.memory().size() + " skipped=" + skips);
@@ -318,7 +349,15 @@ public final class RecoveryCoordinator implements Listener, AutoCloseable {
 
     private String localized(CommandSender sender, String value) {
         return switch (value) {
-            case "No complete snapshot within 15 s" -> language.text(sender,"recovery.no-point");
+            case RecoveryProgress.ATTACHING -> language.text(sender,"recovery.attaching");
+            case RecoveryProgress.BUILDING -> language.text(sender,"recovery.building");
+            case RecoveryProgress.FIRST -> language.text(sender,"recovery.first-pending");
+            case RecoveryProgress.AGENT_PENDING -> language.text(sender,"recovery.agent-pending");
+            case RecoveryProgress.INCOMPLETE -> language.text(sender,"recovery.baseline-incomplete");
+            case RecoveryProgress.NO_FIRST -> language.text(sender,"recovery.no-first");
+            case RecoveryProgress.DISABLED -> language.text(sender,"recovery.recording-off");
+            case RecoveryProgress.EXPIRED -> language.text(sender,"recovery.expired");
+            case RecoveryProgress.MISSING -> language.text(sender,"recovery.no-point");
             case "Missing or incompatible Recovery Agent", "Recovery agent mismatch or unbound hooks" ->
                     language.text(sender,"recovery.agent");
             case "Interrupted recovery. Safety checkpoint preserved." -> language.text(sender,"recovery.interrupted");
@@ -463,7 +502,7 @@ public final class RecoveryCoordinator implements Listener, AutoCloseable {
             }
             tx = null;
             async(() -> { store.clearSafety(); return true; }, ok -> {}, error -> quarantine(message(error)));
-            started(games.activeSession().orElseThrow());
+            started(games.activeSession().orElseThrow(),false);
             language.send(sender,"recovery.resumed");
         }
 

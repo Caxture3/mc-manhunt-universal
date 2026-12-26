@@ -80,15 +80,8 @@ final class RecoveryWorlds {
         });
     }
 
-    void baseline(RecoveryStore store, java.util.function.BooleanSupplier cancelled) throws IOException {
-        Map<String,byte[]> batch = new HashMap<>();
-        for (var slot : RegionIndex.list(folders)) {
-            if (cancelled.getAsBoolean()) return;
-            byte[] bytes = slot.read(folders.get(slot.world()));
-            if (bytes != null) batch.put(slot.key(),bytes);
-            if (batch.size() >= 64) { store.stage(batch,Set.of()); batch.clear(); }
-        }
-        store.stage(batch,Set.of());
+    int baseline(RecoveryStore store, java.util.function.BooleanSupplier cancelled) throws IOException {
+        return RegionIndex.baseline(folders,store,cancelled);
     }
 
     NativeChunks.Changes capture(boolean initial) { return chunks.capture(levels,initial); }

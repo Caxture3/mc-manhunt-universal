@@ -132,12 +132,12 @@ docs/                   使用说明、设计与验证记录
 
 构建后在各版本模块的 `build/libs/` 中取得部署 JAR。
 
-| 模块 | 部署产物（当前版本 1.1.2） |
+| 模块 | 部署产物（当前版本 1.1.3） |
 | --- | --- |
-| Paper 1.21.11 | `paper/1.21.11/build/libs/manhunt-universal-paper-mc1.21.11-1.1.2.jar` |
-| Paper 26.3 | `paper/26.3/build/libs/manhunt-universal-paper-mc26.3-1.1.2.jar` |
-| Fabric 1.21.11 | `fabric/1.21.11/build/libs/manhunt-universal-fabric-mc1.21.11-1.1.2.jar` |
-| Fabric 26.3 | `fabric/26.3/build/libs/manhunt-universal-fabric-mc26.3-1.1.2.jar` |
+| Paper 1.21.11 | `paper/1.21.11/build/libs/manhunt-universal-paper-mc1.21.11-1.1.3.jar` |
+| Paper 26.3 | `paper/26.3/build/libs/manhunt-universal-paper-mc26.3-1.1.3.jar` |
+| Fabric 1.21.11 | `fabric/1.21.11/build/libs/manhunt-universal-fabric-mc1.21.11-1.1.3.jar` |
+| Fabric 26.3 | `fabric/26.3/build/libs/manhunt-universal-fabric-mc26.3-1.1.3.jar` |
 
 Paper JAR 放到对应版本服务器的 `plugins/`；Fabric JAR 放到对应版本客户端的 `mods/`，并安装 Fabric Loader 和对应版本 Fabric API。不要安装 `-sources.jar` 或 `-dev.jar`，也不需要单独安装 `common`、`protocol` JAR。
 

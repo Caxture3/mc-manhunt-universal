@@ -76,6 +76,21 @@ public final class RecoveryStore {
         stage(changes, deletes, objects::put);
     }
 
+    /** One bounded Anvil batch, published atomically before it can enter any snapshot. */
+    public void stageChunks(Map<String,byte[]> batch) throws IOException {
+        if (batch.isEmpty()) return;
+        writable();
+        if (staged == null || batch.size() > 128 || batch.values().stream().mapToLong(b -> b.length).sum() > (40L << 20))
+            throw new IOException("Invalid recovery baseline batch");
+        int count = staged.size();
+        for (String key : batch.keySet()) {
+            RecoveryIndex.encodeKey(key);
+            if (!staged.containsKey(key)) count++;
+        }
+        if (count > RecoveryIndex.MAX_KEYS) throw new IOException("Too many recovery entries");
+        staged.putAll(objects.pack(batch));
+    }
+
     public void stageSources(Map<String, Source> changes, Set<String> deletes) throws IOException {
         stage(changes, deletes, objects::put);
     }
@@ -106,7 +121,7 @@ public final class RecoveryStore {
         if (!history.isEmpty() && at.isBefore(history.getLast().at())) throw new IOException("Stale recovery commit");
         Map<String, Ref> entries = staged == null ? base(current) : new TreeMap<>(staged);
         merge(entries, changed, deleted, writer);
-        Ref index = objects.put(RecoveryIndex.encode(entries));
+        Ref index = objects.putIndex(RecoveryIndex.encode(entries));
         history.add(new Version(at, index));
         boolean evicted = history.size() > RecoveryCatalog.KEEP;
         if (evicted) history.removeFirst();
@@ -191,7 +206,7 @@ public final class RecoveryStore {
         if (current.match() == null) publishCatalog(current);
         Map<String, Ref> entries = new TreeMap<>();
         merge(entries, full, Set.of(), writer);
-        Ref safety = objects.put(RecoveryIndex.encode(entries));
+        Ref safety = objects.putIndex(RecoveryIndex.encode(entries));
         verify(safety);
         publishCatalog(current.withSafety(safety));
     }
@@ -234,7 +249,7 @@ public final class RecoveryStore {
         var safety = readIndex(index(true));
         var keys = new HashSet<>(target.keySet());
         keys.addAll(safety.keySet());
-        keys.removeIf(key -> Objects.equals(target.get(key), safety.get(key)));
+        keys.removeIf(key -> target.containsKey(key) && target.get(key).sameContent(safety.get(key)));
         return Set.copyOf(keys);
     }
 
@@ -275,7 +290,9 @@ public final class RecoveryStore {
     }
 
     private Map<String, Ref> readIndex(Ref ref) throws IOException {
-        return RecoveryIndex.decode(objects.read(ref));
+        var entries = RecoveryIndex.decode(objects.read(ref));
+        entries.values().forEach(objects::remember);
+        return entries;
     }
 
     private Map<String, Ref> entries(boolean safety) throws IOException {
@@ -326,13 +343,13 @@ public final class RecoveryStore {
         try {
             RecoveryCatalog next = RecoveryCatalog.read(catalog);
             Set<String> keep = new HashSet<>();
-            if (staged != null) for (Ref ref : staged.values()) keep.add(ref.hash() + ".z");
+            if (staged != null) for (Ref ref : staged.values()) keep.add(ref.fileName());
             Set<Ref> indexes = new HashSet<>();
             for (Version version : next.history()) indexes.add(version.index());
             if (next.safety() != null) indexes.add(next.safety());
             for (Ref index : indexes) {
                 keep.add(index.hash() + ".z");
-                for (Ref ref : readIndex(index).values()) keep.add(ref.hash() + ".z");
+                for (Ref ref : readIndex(index).values()) keep.add(ref.fileName());
             }
             objects.scan(keep);
         } catch (IOException | RuntimeException error) {

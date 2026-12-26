@@ -3,6 +3,7 @@ package com.caxture.manhuntuniversal.recovery.store;
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
@@ -17,9 +18,12 @@ import java.security.DigestInputStream;
 import java.security.DigestOutputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.HashMap;
 import java.util.HexFormat;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.zip.Deflater;
 import java.util.zip.DeflaterOutputStream;
 import java.util.zip.InflaterInputStream;
 
@@ -33,7 +37,7 @@ final class RecoveryObjects {
     static final int MAX_BYTES = 256 * 1024 * 1024;
     static final int HASH_BYTES = 32;
     private static final int BUFFER = 64 * 1024;
-    private static final Pattern OBJECT = Pattern.compile("[0-9a-f]{64}\\.z");
+    private static final Pattern OBJECT = Pattern.compile("[0-9a-f]{64}\\.(?:z|pack)");
     private static final Pattern TEMP = Pattern.compile("mhu-[0-9]+\\.tmp");
     private final Path dir;
     // One serial owner. Count newly published files once, reconcile on the next sweep.
@@ -43,7 +47,14 @@ final class RecoveryObjects {
         dir = root.resolve("objects");
     }
 
-    record Ref(String hash, int length) {
+    record Slice(String pack, int offset, int size) {}
+    record Ref(String hash, int length, Slice slice) {
+        Ref(String hash, int length) { this(hash, length, null); }
+        String fileName() { return slice == null ? hash + ".z" : slice.pack + ".pack"; }
+        boolean sameContent(Ref other) {
+            return other != null && length == other.length && hash.equals(other.hash);
+        }
+
         void write(DataOutputStream out) throws IOException {
             out.write(HexFormat.of().parseHex(hash));
             out.writeInt(length);
@@ -95,20 +106,92 @@ final class RecoveryObjects {
         }
     }
 
-    private Path path(Ref ref) { return dir.resolve(ref.hash + ".z"); }
+    private Path path(Ref ref) { return dir.resolve(ref.fileName()); }
 
-    Ref put(byte[] data) throws IOException {
+    // A pack is published once. The authenticated index points at independent zlib streams,
+    // so loading one chunk never requires decompressing its neighbours.
+    private record Range(int offset, int size) {}
+    private final Map<String, Ref> packed = new HashMap<>();
+    private static String hash(byte[] data) { return HexFormat.of().formatHex(digest().digest(data)); }
+
+    void remember(Ref ref) {
+        if (ref.slice != null) packed.put(ref.hash,ref);
+    }
+
+    Map<String, Ref> pack(Map<String,byte[]> batch) throws IOException {
+        ensureDirectory(dir);
+        var result = new HashMap<String,Ref>();
+        var streams = new ByteArrayOutputStream();
+        var offsets = new HashMap<String,Range>();
+        var compressor = new Deflater(Deflater.BEST_SPEED);
+        try {
+            for (var entry : batch.entrySet()) {
+                byte[] data = entry.getValue();
+                if (data.length > MAX_BYTES) throw new IOException("Recovery object too large");
+                String hash = hash(data);
+                Ref ref = packed.getOrDefault(hash,new Ref(hash,data.length));
+                if (!offsets.containsKey(hash)) {
+                    if (ref.slice != null || present(path(ref),false)) {
+                        copy(ref,OutputStream.nullOutputStream());
+                    } else {
+                        int start = streams.size();
+                        compressor.reset();
+                        var out = new DeflaterOutputStream(streams,compressor,8192);
+                        out.write(data);
+                        out.finish();
+                        offsets.put(hash,new Range(start,streams.size()-start));
+                    }
+                }
+                result.put(entry.getKey(),ref);
+            }
+        } finally {
+            compressor.end();
+        }
+        if (!offsets.isEmpty()) {
+            byte[] bytes = streams.toByteArray();
+            String id = hash(bytes);
+            Path destination = dir.resolve(id + ".pack");
+            Path temp = Files.createTempFile(dir,"mhu-",".tmp");
+            try {
+                Files.write(temp,bytes);
+                long old = present(destination,false) ? Files.size(destination) : 0;
+                publish(temp,destination);
+                if (measuredBytes >= 0) measuredBytes += bytes.length - old;
+            } finally {
+                Files.deleteIfExists(temp);
+            }
+            result.replaceAll((key,ref) -> {
+                Range slice = offsets.get(ref.hash);
+                if (slice == null) return ref;
+                Ref item = new Ref(ref.hash,ref.length,new Slice(id,slice.offset,slice.size));
+                remember(item);
+                return item;
+            });
+        }
+        return result;
+    }
+
+    Ref put(byte[] data) throws IOException { return put(data,true); }
+
+    // Catalog pointers always refer to standalone zlib indexes, including for v1 readers.
+    Ref putIndex(byte[] data) throws IOException { return put(data,false); }
+
+    private Ref put(byte[] data, boolean allowPack) throws IOException {
         if (data.length > MAX_BYTES) throw new IOException("Recovery object too large");
         ensureDirectory(dir);
-        Ref ref = new Ref(HexFormat.of().formatHex(digest().digest(data)), data.length);
-        if (present(path(ref), false)) {
+        String id = hash(data);
+        Ref ref = new Ref(id,data.length);
+        if (allowPack) ref = packed.getOrDefault(id,ref);
+        if (ref.slice != null || present(path(ref), false)) {
             copy(ref, OutputStream.nullOutputStream());
             return ref;
         }
-        return put(() -> new ByteArrayInputStream(data));
+        return put(() -> new ByteArrayInputStream(data),allowPack);
     }
 
-    Ref put(RecoveryStore.Source source) throws IOException {
+    Ref put(RecoveryStore.Source source) throws IOException { return put(source,true); }
+
+    private Ref put(RecoveryStore.Source source, boolean allowPack) throws IOException {
         ensureDirectory(dir);
         Path temp = Files.createTempFile(dir, "mhu-", ".tmp");
         try {
@@ -124,8 +207,10 @@ final class RecoveryObjects {
                     length += n;
                 }
             }
-            Ref ref = new Ref(HexFormat.of().formatHex(hash.digest()), length);
-            if (present(path(ref), false)) {
+            String id = HexFormat.of().formatHex(hash.digest());
+            Ref ref = new Ref(id,length);
+            if (allowPack) ref = packed.getOrDefault(id,ref);
+            if (ref.slice != null || present(path(ref), false)) {
                 copy(ref, OutputStream.nullOutputStream());
             } else {
                 long size = measuredBytes < 0 ? 0 : Files.size(temp);
@@ -163,8 +248,20 @@ final class RecoveryObjects {
     }
 
     private VerifiedInput open(Ref ref) throws IOException {
-        if (!present(dir, true) || !present(path(ref), false)
-                || Files.size(path(ref)) > ref.length + 1024 * 1024L) {
+        if (!present(dir, true) || !present(path(ref), false))
+            throw new IOException("Missing recovery object: " + ref.hash);
+        if (ref.slice != null) {
+            Slice range = ref.slice;
+            try (FileChannel file = FileChannel.open(path(ref), NOFOLLOW_LINKS)) {
+                if (range.offset < 0 || range.size <= 0 || range.size > ref.length + 1024 * 1024L
+                        || (long)range.offset + range.size > file.size()) throw new IOException("Invalid recovery pack range");
+                var bytes = java.nio.ByteBuffer.allocate(range.size);
+                file.position(range.offset);
+                while (bytes.hasRemaining()) if (file.read(bytes) <= 0) throw new IOException("Truncated recovery pack");
+                return new VerifiedInput(new ByteArrayInputStream(bytes.array()));
+            }
+        }
+        if (Files.size(path(ref)) > ref.length + 1024 * 1024L) {
             throw new IOException("Missing or oversized recovery object: " + ref.hash);
         }
         return new VerifiedInput(Files.newInputStream(path(ref), NOFOLLOW_LINKS));
@@ -191,6 +288,7 @@ final class RecoveryObjects {
     /** Only own files are counted or removed, without following links. */
     void scan(Set<String> keep) throws IOException {
         measuredBytes = -1;
+        if (keep != null) packed.values().removeIf(ref -> !keep.contains(ref.fileName()));
         if (!present(dir, true)) {
             measuredBytes = 0;
             return;

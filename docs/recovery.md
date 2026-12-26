@@ -45,6 +45,15 @@ java -Xmx4G -javaagent:plugins/MHU.jar -jar server.jar nogui
 | `/mhu recover 5` | 恢复完成后倒计时 5 秒，再继续游戏 |
 | `/mhu config enable-recover false` | 关闭对局恢复 |
 
+### 确认恢复功能已就绪
+
+从 1.1.3 起，控制台和在线管理员会收到建立基线、基线完成和本局首次保存快照的通知。基线完成通知包含处理的存档条目数和耗时。基线是世界存档的起点，只有正式开局后写入的完整快照才能用于恢复。
+
+1. 首次启用后，等 `/mhu status` 显示“基线已就绪，等待正式开局”。此时“最近快照”显示为 `-` 属于正常情况。
+2. 提前开局仍可进行游戏，管理员会收到警告。若有上一局恢复点，新局正式开始时才会撤销旧点并开始新基线。
+3. 收到“本局首份完整快照已保存”后，检查最近快照时间是否持续更新。控制台可搜索 `First recovery snapshot committed` 查看首次采集时间和提交耗时。
+4. 结算后若无法恢复，用 `/mhu status` 或 `/mhu recover` 区分组件加载、基线未完成、没有首份快照、记录关闭、快照过期和采集错误。具体原因保留在当前运行状态及日志中。准备基线不计入跳过次数，结算后无法补录。
+
 正式游戏期间约每 5 秒尝试采集一次。首份基线完成后，后续快照复用未变化的数据。存储保留最近 5 份完整索引。游戏结束时，从结束前 15 秒内的完整快照中选取最近且通过校验的一份。**15 秒按游戏结束时间计算。** 管理员可以在结算后查看状态再决定是否恢复。若上一局太短、连续跳过采集或快照损坏，可能没有可用的恢复点。下一局正式开始时上一局的恢复点失效，即使新局关闭了记录也一样。取消开局倒计时会保留原恢复点。关闭记录立即停止后续采集，已有恢复点仍可使用。
 
 请在上一局结束、恢复点处理完成且未开始下一局时执行命令。可选参数只控制恢复完成后到继续游戏之间的等待时间，显式填写时接受 1 到 60 的整数，直接继续请省略参数。命令不支持按秒选择历史快照。
@@ -65,4 +74,4 @@ java -Xmx4G -javaagent:plugins/MHU.jar -jar server.jar nogui
 
 - 若跳过次数持续上升，检查最近快照时间和服务器日志，核对磁盘容量及扩展声明。仅开启配置不能补录此前的游戏。
 - 恢复前会保存安全副本。若恢复时进程中断，或状态显示失败且无法继续，请先停服备份当前世界、玩家数据、插件数据及恢复目录，再依据日志处理。保留完整的 `catalog` 和 `objects/`，不要手动删除安全副本标记或单独替换对象。存储格式和限制见[恢复点存储说明](recovery-storage.md)。
-- 升级不会自动改写现有的外部语言文件。先备份 `plugins/ManhuntUniversal/lang/`，再对照内置[简体中文](../paper/shared/src/main/resources/lang/zh_cn.yml)和[英文](../paper/shared/src/main/resources/lang/en_us.yml)，分别合并 `command.usage`、`config.name.enable-recover` 和根级 `recovery` 整段。从 1.1.0 升级时可只更新 `recovery.agent` 的加载失败提示。保留缩进及所有占位符。旧的自定义 `/mhu` 帮助文本仍会生效，需手动加上 `recover`。缺失项使用内置翻译。保存后重启服务器。
+- 升级不会自动改写现有的外部语言文件。先备份 `plugins/ManhuntUniversal/lang/`，再对照内置[简体中文](../paper/shared/src/main/resources/lang/zh_cn.yml)和[英文](../paper/shared/src/main/resources/lang/en_us.yml)，分别合并 `command.usage`、`config.name.enable-recover` 和根级 `recovery` 整段。从 1.1.1 或 1.1.2 升级时，可只补充 `recovery` 下从 `attaching` 到 `expired` 的 12 个新条目。保留缩进及所有占位符。旧的自定义 `/mhu` 帮助文本仍会生效，需手动加上 `recover`。缺失项使用内置翻译。保存后重启服务器。

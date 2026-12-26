@@ -49,8 +49,32 @@ class RegionIndexTest {
         write(poi, 3, EMPTY_COMPOUND);
         Set<Slot> slots = RegionIndex.list(Map.of(world, root));
         assertEquals(Set.of(region, entities, poi), slots);
+        var store = new com.caxture.manhuntuniversal.recovery.store.RecoveryStore(root.resolve("archive"));
+        store.resetStage();
+        assertEquals(0,RegionIndex.baseline(Map.of(world,root),store,() -> true));
+        assertEquals(3,RegionIndex.baseline(Map.of(world,root),store,() -> false));
+        store.beginPrepared(world);
+        store.commit(world,java.time.Instant.EPOCH,Map.of(),Set.of());
+        store.finish(world,java.time.Instant.EPOCH.plusSeconds(1));
+        for (Slot slot : slots) assertArrayEquals(EMPTY_COMPOUND,store.load(slot.key()));
         for (Slot slot : slots) assertArrayEquals(EMPTY_COMPOUND, slot.read(root));
         assertNull(new Slot(world, "region", -34, -1).read(root));
+    }
+
+    @Test void firstTickReplacesBaselineChunksAndCommitsOtherDataTogether() throws Exception {
+        var store = new com.caxture.manhuntuniversal.recovery.store.RecoveryStore(root.resolve("archive"));
+        store.resetStage();
+        store.stageChunks(Map.of("chunks/a",new byte[]{1},"chunks/b",new byte[]{2}));
+        store.beginPrepared(world);
+        var changes = new java.util.HashMap<>(Map.of("chunks/a",new byte[]{3},"core",new byte[]{4}));
+        RegionIndex.stageInitialChunks(changes,store);
+        assertEquals(Set.of("core"),changes.keySet());
+        assertTrue(store.available().isEmpty());
+        store.commit(world,java.time.Instant.EPOCH,changes,Set.of("chunks/b"));
+        store.finish(world,java.time.Instant.EPOCH.plusSeconds(1));
+        assertEquals(Set.of("chunks/a","core"),store.keys());
+        assertArrayEquals(new byte[]{3},store.load("chunks/a"));
+        assertArrayEquals(new byte[]{4},store.load("core"));
     }
 
     @Test void externalChunksResolveInTheirOwnWorldAndMissingFilesFailClosed() throws Exception {

@@ -27,6 +27,57 @@ class RecoveryStoreTest {
 
     private RecoveryStore open() { return new RecoveryStore(dir); }
 
+    @Test void packedBaselineSurvivesRestartDeltaSafetyAndGarbageCollection() throws Exception {
+        var store = open();
+        store.resetStage();
+        byte[] a = {10,1}, b = {10,2};
+        store.stageChunks(Map.of("a",a, "b",b, "alias",a));
+        long bytes = store.bytes();
+        store.stageChunks(Map.of("again",b));
+        assertEquals(bytes,store.bytes());
+        assertTrue(open().available().isEmpty());
+        store.beginPrepared(match);
+        store.commit(match,T,Map.of("updated",a),Set.of("alias"));
+        store.commit(match,T.plusSeconds(1),Map.of("updated",b),Set.of("b"));
+        open().finish(match,T.plusSeconds(2));
+        store = open();
+        store.verify();
+        assertEquals(Set.of("a","again","updated"),store.keys());
+        assertArrayEquals(a,store.load("a"));
+        assertArrayEquals(b,store.load("updated"));
+        // An independent writer can place identical bytes in loose objects.
+        open().safety(Map.of("updated",b,"a",a));
+        assertEquals(Set.of("again"),store.changedSinceSafety());
+        store.clearSafety();
+        assertEquals(open().bytes(),store.bytes());
+        var pack = dir.resolve("objects").resolve(RecoveryIndex.decode(
+                new RecoveryObjects(dir).read(RecoveryCatalog.read(dir.resolve("catalog"))
+                        .history().getFirst().index())).get("a").fileName());
+        assertTrue(pack.toString().endsWith(".pack"));
+        assertFalse(Files.exists(object(a)));
+        Files.write(pack,new byte[]{0});
+        assertThrows(IOException.class,open()::verify);
+        store.begin(UUID.randomUUID());
+        assertFalse(Files.exists(pack));
+    }
+
+    @Test void cancelledBaselineNeverPublishesAndOldLooseIndexCanStillBeRead() throws Exception {
+        var store = open();
+        store.begin(match);
+        store.commit(match,T,Map.of("old",new byte[]{10}),Set.of());
+        var index = RecoveryCatalog.read(dir.resolve("catalog")).history().getFirst().index();
+        assertEquals(0x4D485501,java.nio.ByteBuffer.wrap(new RecoveryObjects(dir).read(index)).getInt());
+        store.resetStage();
+        store.stageChunks(Map.of("chunk",new byte[]{10,2}));
+        assertThrows(IOException.class,() -> store.stageChunks(Map.of("",new byte[0])));
+        store.finish(match,T.plusSeconds(1));
+        assertEquals(Set.of("old"),open().keys());
+        open().verify();
+        try (var files = Files.list(dir.resolve("objects"))) {
+            assertTrue(files.noneMatch(path -> path.toString().endsWith(".pack")));
+        }
+    }
+
     @Test void deltaComparedWithSafetyIncludesBothDeletionDirectionsAndChangedContent() throws Exception {
         RecoveryStore store = open();
         store.begin(match);
