@@ -42,7 +42,7 @@ public final class RecoveryCoordinator implements Listener, AutoCloseable {
     private boolean attaching, attachFailed;
     private RecoveryPlayers players;
     private UUID match;
-    private RecoveryWorlds recording;
+    private RecoveryWorlds recording, settled;
     private volatile long epoch;
     private boolean writing, initial, blocked;
     private boolean checking = true;
@@ -226,10 +226,14 @@ public final class RecoveryCoordinator implements Listener, AutoCloseable {
         notifyAdmins("recovery.baseline-start",Map.of());
     }
 
-    private void stopRecording() {
+    private void stopRecording() { stopRecording(false); }
+
+    private void stopRecording(boolean retainWrites) {
         epoch++;
-        if (recording != null && chunks != null) {
-            chunks.recording(false);
+        settled = retainWrites ? recording : null;
+        if (chunks != null) {
+            if (settled != null) chunks.watchWrites(true);
+            else chunks.recording(false);
             players.clearDeparted();
         }
         recording = null;
@@ -240,7 +244,7 @@ public final class RecoveryCoordinator implements Listener, AutoCloseable {
         if (!session.id().equals(match)) return;
         Instant cutoff = clock.instant();
         String cause = RecoveryProgress.atEnd(phase,detail,latest,cutoff,enabled());
-        stopRecording();
+        stopRecording(true);
         match = null;
         long token = epoch;
         update("finishing","");
@@ -254,6 +258,7 @@ public final class RecoveryCoordinator implements Listener, AutoCloseable {
             latest = pinned == null ? null : pinned.at();
             if (pinned != null) update("ready","");
             else {
+                stopRecording();
                 String reason = attachFailed && enabled() ? "Missing or incompatible Recovery Agent" : cause;
                 update(enabled() ? "unavailable" : "disabled",reason);
                 if (enabled() || !reason.equals(RecoveryProgress.DISABLED))
@@ -261,6 +266,16 @@ public final class RecoveryCoordinator implements Listener, AutoCloseable {
                             + " (skipped=" + skips + ")");
             }
         }, failure -> { if (token == epoch) recordingError(failure); });
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void unloaded(org.bukkit.event.world.WorldUnloadEvent event) {
+        // A lobby reload breaks journal continuity. Release the old level references,
+        // retaining the pinned archive for a full disk comparison.
+        if (settled != null && tx == null) {
+            settled = null;
+            chunks.recording(false);
+        }
     }
 
     // A restored offline player may first log back in after another restart with recording disabled.
@@ -317,6 +332,7 @@ public final class RecoveryCoordinator implements Listener, AutoCloseable {
                 if (!chunks.stable(changes)) return -1L;
                 if (completingBaseline) RegionIndex.stageInitialChunks(values,store);
                 store.commit(id,at,values,deleted);
+                view.committed(at);
                 if (first) plugin.getLogger().info("First recovery snapshot committed for " + id + " at " + at
                         + " in " + TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-started) + " ms");
                 return store.bytes();
@@ -406,6 +422,15 @@ public final class RecoveryCoordinator implements Listener, AutoCloseable {
         RuntimeCheckpoint saved, lobby;
         boolean prepared, staged, safety, changed, appliedWorld, attemptedRestore;
         Throwable undoFailure;
+        final long startedAt = System.nanoTime();
+        long stageAt = startedAt;
+
+        void timing(String stage) {
+            long now = System.nanoTime();
+            plugin.getLogger().info("Recovery " + stage + " ms=" + TimeUnit.NANOSECONDS.toMillis(now-stageAt)
+                    + " totalMs=" + TimeUnit.NANOSECONDS.toMillis(now-startedAt));
+            stageAt = now;
+        }
 
         Transaction(CommandSender sender, int seconds, RecoveryWorlds view, RecoveryStore.Point point) {
             this.sender = sender;
@@ -420,9 +445,10 @@ public final class RecoveryCoordinator implements Listener, AutoCloseable {
                     throw new IOException("Unexpected recovery index");
                 store.verify();
                 Map<String,byte[]> data = new HashMap<>();
-                for (String key : store.keys()) {
+                var reader = store.reader(false);
+                for (String key : reader.keys()) {
                     if (key.startsWith("chunks/")) RegionIndex.Slot.parse(key);
-                    else data.put(key,store.load(key));
+                    else data.put(key,reader.load(key));
                 }
                 return data;
             },this::prepare,this::failure);
@@ -430,6 +456,7 @@ public final class RecoveryCoordinator implements Listener, AutoCloseable {
 
         void prepare(Map<String,byte[]> data) throws Exception {
             if (games.activeSession().isPresent()) throw new IllegalStateException("Match active");
+            timing("preflight");
             target = data;
             saved = RecoveryCheckpoint.read(target.get("core"),point.match(),point.at());
             view.validate(target);
@@ -443,21 +470,24 @@ public final class RecoveryCoordinator implements Listener, AutoCloseable {
             backup.putAll(players.capture(true));
             backup.put("core",RecoveryCheckpoint.encode(lobby));
             view.flush();
-            async(() -> {
-                view.safety(store,backup);
-                return true;
-            }, ignored -> {
+            timing("freeze and flush");
+            RecoveryWorlds previous = settled;
+            settled = null;
+            async(() -> view.safety(store,backup,previous,point), stats -> {
                 safety = true;
+                timing("safety incremental=" + stats.incremental() + " read=" + stats.scanned() + " reused=" + stats.reused());
                 staged = true;
                 runtime.stageRecovery(saved,id);
                 changed = true;
                 freeze.allow(() -> view.drain(players));
                 freeze.reanchor();
+                timing("drain");
                 async(() -> view.difference(store,false), this::apply,this::failure);
             },this::failure);
         }
 
         void apply(Map<RegionIndex.Slot,byte[]> changes) {
+            timing("difference changed=" + changes.size());
             appliedWorld = true;
             writeAndVerify(changes,target,this::restoreMatch,this::failure);
         }
@@ -480,10 +510,12 @@ public final class RecoveryCoordinator implements Listener, AutoCloseable {
         }
 
         void restoreMatch() {
+            timing("write, verify and restore players");
             runtime.installRecoveryModel(saved,id);
             attemptedRestore = true;
             api.recovery().restore();
             api.recovery().restored();
+            timing("restored before countdown");
             update("frozen","");
             freeze.countdown(games.activeSession().orElseThrow(),seconds,this::resume);
         }
@@ -546,6 +578,7 @@ public final class RecoveryCoordinator implements Listener, AutoCloseable {
         }
 
         void releaseFailure(Throwable cause) {
+            stopRecording();
             if (prepared) api.recovery().failed(message(cause),true);
             freeze.release();
             runtime.recovering(false);

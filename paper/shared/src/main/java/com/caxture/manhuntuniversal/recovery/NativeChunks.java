@@ -43,7 +43,7 @@ final class NativeChunks {
     private final Field x = field(holder,"chunkX"), z = field(holder,"chunkZ");
     private final Map<String,Object> kinds = Map.of("region", constant(kind,"CHUNK_DATA"),
             "entities",constant(kind,"ENTITY_DATA"), "poi",constant(kind,"POI_DATA"));
-    private final Method recording, drain, stable;
+    private final Method recording, drain, stable, watchWrites, takeWrites;
 
 
     NativeChunks(String game, String product) throws ReflectiveOperationException {
@@ -52,11 +52,28 @@ final class NativeChunks {
         if (!Boolean.TRUE.equals(agent.getMethod("compatible",String.class,String.class).invoke(null,game,product)))
             throw new IllegalStateException("Recovery agent mismatch or unbound hooks");
         recording = method(journal,"recording",boolean.class);
+        watchWrites = method(journal,"watchWrites",boolean.class);
+        takeWrites = method(journal,"takeWrites",Map.class,boolean.class);
         drain = method(journal,"drain",Collection.class,Map.class);
         stable = method(journal,"stable",long.class,Map.class);
     }
 
     void recording(boolean on) { invoke(recording,null,on); }
+
+    void watchWrites(boolean retain) { invoke(watchWrites,null,retain); }
+
+    // Empty optional means coverage was lost. An empty set means no writes were observed.
+    Optional<Set<Slot>> takeWrites(Map<UUID,Object> levels, boolean again) {
+        Map<Object,Set<Long>> writes = new IdentityHashMap<>();
+        if (!(boolean)invoke(takeWrites,null,writes,again)) return Optional.empty();
+        var slots = new HashSet<Slot>();
+        levels.forEach((id,handle) -> {
+            for (long pos : writes.getOrDefault(handle,Set.of())) {
+                for (String kind : RegionIndex.KINDS) slots.add(new Slot(id,kind,(int)pos,(int)(pos >> 32)));
+            }
+        });
+        return Optional.of(slots);
+    }
 
     record Changes(Map<Slot,Object> memory, Set<Slot> disk, long lease, Map<Object,Set<Long>> watched) {}
 

@@ -78,6 +78,22 @@ class RecoveryStoreTest {
         }
     }
 
+    @Test void interruptedIncrementalSafetyDoesNotPublishOrChangePinnedData() throws Exception {
+        var store = open();
+        store.begin(match);
+        store.commit(match,T,Map.of("core",new byte[]{7}),Set.of());
+        store.finish(match,T.plusSeconds(1));
+        long before = store.bytes();
+        assertThrows(IOException.class,() -> store.incrementalSafety(Map.of(),journal -> {
+            for (int i = 0; i < 130; i++) journal.capture("chunks/" + i,new byte[]{10,(byte)i});
+            throw new IOException("read failed");
+        }));
+        assertFalse(open().interrupted());
+        assertEquals(before,open().bytes());
+        assertArrayEquals(new byte[]{7},open().load("core"));
+        open().verify();
+    }
+
     @Test void deltaComparedWithSafetyIncludesBothDeletionDirectionsAndChangedContent() throws Exception {
         RecoveryStore store = open();
         store.begin(match);

@@ -19,6 +19,25 @@ final class RecoveryWorlds {
     private final Map<UUID,Path> folders = new HashMap<>();
     private final byte[] version;
     private World buffer;
+    // Worker-owned conservative union. In-memory snapshots can differ from disk even when
+    // no save was requested after the capture. Keep those slots across all retained points.
+    private final Set<Slot> touched = new HashSet<>();
+    private boolean overflow;
+    private java.time.Instant firstCommit;
+
+    void committed(java.time.Instant at) {
+        if (firstCommit == null) firstCommit = at;
+    }
+
+    private void touch(Collection<Slot> changes) {
+        if (overflow) return;
+        touched.addAll(changes);
+        if (touched.size() > 200_000) {
+            touched.clear();
+            overflow = true;
+        }
+    }
+
     private final Map<World,Set<Long>> forced = new HashMap<>();
     private static String forcedKey(UUID world) { return "tickets/" + world; }
 
@@ -87,6 +106,8 @@ final class RecoveryWorlds {
     NativeChunks.Changes capture(boolean initial) { return chunks.capture(levels,initial); }
 
     void encode(NativeChunks.Changes changes, Map<String,byte[]> data, Set<String> deleted) throws IOException {
+        touch(changes.memory().keySet());
+        touch(changes.disk());
         long size = 0;
         for (Slot slot : changes.disk()) {
             byte[] bytes = slot.read(folders.get(slot.world()));
@@ -111,13 +132,39 @@ final class RecoveryWorlds {
         }
     }
 
-    void safety(RecoveryStore store, Map<String,byte[]> settings) throws IOException {
-        var sources = new HashMap<String,RecoveryStore.Source>();
-        settings.forEach((key,value) -> sources.put(key,() -> new ByteArrayInputStream(value)));
-        for (Slot slot : RegionIndex.list(folders)) {
-            sources.put(slot.key(),() -> new ByteArrayInputStream(Objects.requireNonNull(slot.read(folders.get(slot.world())))));
+    record SafetyStats(boolean incremental,int scanned,int reused) {}
+
+    SafetyStats safety(RecoveryStore store, Map<String,byte[]> settings, RecoveryWorlds previous,
+                       RecoveryStore.Point point) throws IOException {
+        // Rotate atomically: any saves while we make the checkpoint or unload players
+        // belong to the next comparison, including for a point loaded after restart.
+        var writes = chunks.takeWrites(levels,true);
+        if (previous == null || previous.firstCommit == null || point.at().isBefore(previous.firstCommit)
+                || previous.overflow || !folders.equals(previous.folders)
+                || levels.entrySet().stream().anyMatch(e -> previous.levels.get(e.getKey()) != e.getValue())) {
+            writes = Optional.empty();
         }
-        store.safetySources(sources);
+        writes.ifPresent(set -> set.addAll(previous.touched));
+        return safety(store,settings,folders,writes);
+    }
+
+    static SafetyStats safety(RecoveryStore store, Map<String,byte[]> settings, Map<UUID,Path> folders,
+                              Optional<Set<Slot>> candidates) throws IOException {
+        int[] stats = new int[2];
+        store.incrementalSafety(settings,archive -> {
+            for (Slot slot : RegionIndex.list(folders)) {
+                String key = slot.key();
+                if (candidates.isPresent() && !candidates.get().contains(slot) && archive.reuse(key)) {
+                    stats[1]++;
+                    continue;
+                }
+                byte[] data = slot.read(folders.get(slot.world()));
+                if (data == null) throw new IOException("Chunk disappeared during safety capture: " + key);
+                archive.capture(key,data);
+                stats[0]++;
+            }
+        });
+        return new SafetyStats(candidates.isPresent(),stats[0],stats[1]);
     }
 
     /** Isolate online connections in the same server while the original levels drain. */
@@ -199,26 +246,37 @@ final class RecoveryWorlds {
     }
 
     Map<Slot,byte[]> difference(RecoveryStore store, boolean undo) throws IOException {
-        var keys = undo ? store.safetyKeys() : store.keys();
+        var reader = store.reader(undo);
+        var keys = reader.keys();
         var values = new HashMap<Slot,byte[]>();
         long bytes = 0;
         // Unload may generate more save requests. Compare these too, including post-restore
         // extension writes when undoing a failed attempt.
         var dirty = new HashSet<>(store.changedSinceSafety());
-        var remaining = new HashSet<>(keys);
-        for (Slot slot : RegionIndex.list(folders)) {
-            String key = slot.key();
-            remaining.remove(key);
-            if (!keys.contains(key)) dirty.add(key);
-            else if (!dirty.contains(key) && !store.sameObject(undo,key,slot.read(folders.get(slot.world()))))
-                dirty.add(key);
+        var late = chunks.takeWrites(levels,false);
+        if (!undo && late.isPresent()) {
+            for (Slot slot : late.get()) {
+                String key = slot.key();
+                if (!dirty.contains(key) && !reader.matches(key,slot.read(folders.get(slot.world()))))
+                    dirty.add(key);
+            }
+        } else {
+            // Failed restores can include arbitrary extension writes. Always inspect the
+            // entire disk on undo or when the write journal cannot prove coverage.
+            var remaining = new HashSet<>(keys);
+            for (Slot slot : RegionIndex.list(folders)) {
+                String key = slot.key();
+                remaining.remove(key);
+                if (!dirty.contains(key) && !reader.matches(key,slot.read(folders.get(slot.world()))))
+                    dirty.add(key);
+            }
+            dirty.addAll(remaining);
         }
-        dirty.addAll(remaining);
         for (String key : dirty) {
             if (!key.startsWith("chunks/")) continue;
             Slot slot = Slot.parse(key);
             if (!folders.containsKey(slot.world())) throw new IOException("Unknown dimension");
-            byte[] data = keys.contains(key) ? (undo ? store.loadSafety(key) : store.load(key)) : null;
+            byte[] data = keys.contains(key) ? reader.load(key) : null;
             if (data != null) {
                 chunks.decode(data);
                 bytes += data.length;

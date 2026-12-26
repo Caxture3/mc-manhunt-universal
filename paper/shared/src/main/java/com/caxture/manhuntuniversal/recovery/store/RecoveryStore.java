@@ -193,6 +193,81 @@ public final class RecoveryStore {
         return Optional.of(new Point(current.match(), current.history().getFirst().at()));
     }
 
+    /** One immutable manifest per transaction pass. Avoid reopening the catalog for every chunk. */
+    public final class Reader {
+        private final Map<String,Ref> entries;
+        private Reader(Ref index) throws IOException { entries = readIndex(index); }
+        public Set<String> keys() { return java.util.Collections.unmodifiableSet(entries.keySet()); }
+        public byte[] load(String key) throws IOException {
+            Ref ref = entries.get(key);
+            if (ref == null) throw new IOException("Missing recovery entry " + key);
+            return objects.read(ref);
+        }
+        public boolean matches(String key, byte[] bytes) {
+            Ref ref = entries.get(key);
+            if (bytes == null) return ref == null;
+            return ref != null && bytes.length == ref.length()
+                    && ref.hash().equals(java.util.HexFormat.of().formatHex(RecoveryObjects.digest().digest(bytes)));
+        }
+    }
+
+    public Reader reader(boolean safety) throws IOException { return new Reader(index(safety)); }
+
+    /** Rebuild a full safety manifest from current keys. Missing keys are deletions.
+     * Only changed payloads need new objects. Never publish a partial manifest. */
+    public final class Safety {
+        private final Reader target;
+        private final Map<String,Ref> entries = new TreeMap<>();
+        private final Map<String,byte[]> pending = new java.util.LinkedHashMap<>();
+        private int bytes;
+        private Safety(Reader target) { this.target = target; }
+
+        public boolean reuse(String key) {
+            Ref ref = target.entries.get(key);
+            if (ref == null) return false;
+            entries.put(key,ref);
+            return true;
+        }
+
+        public void capture(String key, byte[] data) throws IOException {
+            if (target.matches(key,data)) {
+                reuse(key);
+                return;
+            }
+            if (data.length > (32 << 20)) throw new IOException("Oversized safety chunk");
+            pending.put(key,data);
+            bytes += data.length;
+            if (pending.size() >= 128 || bytes >= (8 << 20)) flush();
+        }
+
+        private void flush() throws IOException {
+            if (pending.isEmpty()) return;
+            entries.putAll(objects.pack(pending));
+            pending.clear();
+            bytes = 0;
+        }
+    }
+
+    @FunctionalInterface
+    public interface SafetyCapture { void run(Safety safety) throws IOException; }
+
+    public void incrementalSafety(Map<String,byte[]> metadata, SafetyCapture capture) throws IOException {
+        RecoveryCatalog current = writable();
+        var safety = new Safety(reader(false));
+        try {
+            capture.run(safety);
+            safety.flush();
+            merge(safety.entries,metadata,Set.of(),objects::put);
+            Ref index = objects.putIndex(RecoveryIndex.encode(safety.entries));
+            verify(index);
+            if (!current.equals(writable())) throw new IOException("Recovery point changed during safety capture");
+            publishCatalog(current.withSafety(index));
+        } catch (IOException | RuntimeException failure) {
+            collect();
+            throw failure;
+        }
+    }
+
     public void safety(Map<String, byte[]> full) throws IOException {
         checkpoint(full, objects::put);
     }
@@ -311,7 +386,7 @@ public final class RecoveryStore {
     }
 
     private void verify(Ref index) throws IOException {
-        for (Ref ref : new HashSet<>(readIndex(index).values())) objects.copy(ref, OutputStream.nullOutputStream());
+        objects.verifyAll(readIndex(index).values());
     }
 
     private Map<String, byte[]> all(Ref index) throws IOException {

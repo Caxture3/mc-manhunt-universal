@@ -63,6 +63,7 @@ tasks.withType<Jar>().configureEach {
 // Keep ASM and jdk.attach out of Paper's plugin class loader, including when Paper remaps the plugin.
 val agentProject = project(":agent-$minecraftVersion")
 evaluationDependsOn(agentProject.path)
+dependencies.add("testImplementation", dependencies.project(mapOf("path" to agentProject.path)))
 tasks.named<Jar>("jar") {
     manifest.attributes("Premain-Class" to "com.caxture.manhuntuniversal.recovery.EmbeddedAgent")
     from(agentProject.tasks.named<Jar>("jar").flatMap { it.archiveFile }) {

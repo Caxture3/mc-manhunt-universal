@@ -233,9 +233,12 @@ final class RecoveryObjects {
     }
 
     void copy(Ref ref, OutputStream out) throws IOException {
-        try (VerifiedInput in = open(ref)) {
+        copy(ref,out,open(ref),new byte[Math.min(ref.length,BUFFER)]);
+    }
+
+    private static void copy(Ref ref, OutputStream out, VerifiedInput stream, byte[] buffer) throws IOException {
+        try (VerifiedInput in = stream) {
             int remaining = ref.length;
-            byte[] buffer = new byte[Math.min(remaining, BUFFER)];
             while (remaining > 0) {
                 int n = in.read(buffer, 0, Math.min(remaining, BUFFER));
                 if (n < 0) throw new IOException("Truncated recovery object: " + ref.hash);
@@ -247,18 +250,42 @@ final class RecoveryObjects {
         }
     }
 
+    // Verify every referenced stream, opening each pack only once. Keep the read buffer
+    // bounded independently of the total size of the archive.
+    void verifyAll(java.util.Collection<Ref> refs) throws IOException {
+        var grouped = new HashMap<String,java.util.List<Ref>>();
+        byte[] buffer = new byte[BUFFER];
+        var sink = OutputStream.nullOutputStream();
+        for (Ref ref : new java.util.HashSet<>(refs)) {
+            if (ref.slice == null) copy(ref,sink,open(ref),buffer);
+            else grouped.computeIfAbsent(ref.slice.pack,k -> new java.util.ArrayList<>()).add(ref);
+        }
+        for (var group : grouped.values()) {
+            Path file = path(group.getFirst());
+            if (!present(dir,true) || !present(file,false)) throw new IOException("Missing recovery pack");
+            try (FileChannel channel = FileChannel.open(file,NOFOLLOW_LINKS)) {
+                group.sort(java.util.Comparator.comparingInt(ref -> ref.slice.offset));
+                for (Ref ref : group) copy(ref,sink,openSlice(ref,channel),buffer);
+            }
+        }
+    }
+
+    private static VerifiedInput openSlice(Ref ref, FileChannel file) throws IOException {
+        Slice range = ref.slice;
+        if (range.offset < 0 || range.size <= 0 || range.size > ref.length + 1024 * 1024L
+                || (long)range.offset + range.size > file.size()) throw new IOException("Invalid recovery pack range");
+        var bytes = java.nio.ByteBuffer.allocate(range.size);
+        file.position(range.offset);
+        while (bytes.hasRemaining()) if (file.read(bytes) <= 0) throw new IOException("Truncated recovery pack");
+        return new VerifiedInput(new ByteArrayInputStream(bytes.array()));
+    }
+
     private VerifiedInput open(Ref ref) throws IOException {
         if (!present(dir, true) || !present(path(ref), false))
             throw new IOException("Missing recovery object: " + ref.hash);
         if (ref.slice != null) {
-            Slice range = ref.slice;
             try (FileChannel file = FileChannel.open(path(ref), NOFOLLOW_LINKS)) {
-                if (range.offset < 0 || range.size <= 0 || range.size > ref.length + 1024 * 1024L
-                        || (long)range.offset + range.size > file.size()) throw new IOException("Invalid recovery pack range");
-                var bytes = java.nio.ByteBuffer.allocate(range.size);
-                file.position(range.offset);
-                while (bytes.hasRemaining()) if (file.read(bytes) <= 0) throw new IOException("Truncated recovery pack");
-                return new VerifiedInput(new ByteArrayInputStream(bytes.array()));
+                return openSlice(ref,file);
             }
         }
         if (Files.size(path(ref)) > ref.length + 1024 * 1024L) {

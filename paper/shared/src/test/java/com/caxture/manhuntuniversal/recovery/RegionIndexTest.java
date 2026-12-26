@@ -77,6 +77,37 @@ class RegionIndexTest {
         assertArrayEquals(new byte[]{4},store.load("core"));
     }
 
+    @Test void journalAndFullScanProduceIdenticalSafetyManifestsIncludingAddsAndDeletes() throws Exception {
+        var unchanged = new Slot(world,"region",0,0);
+        var edited = new Slot(world,"entities",0,0);
+        var added = new Slot(world,"poi",0,0);
+        var removed = new Slot(world,"region",32,0);
+        write(unchanged,3,EMPTY_COMPOUND);
+        write(edited,3,new byte[]{10,1,2});
+        write(added,3,new byte[]{10,3,4});
+        var archive = root.resolve("archive");
+        var store = new com.caxture.manhuntuniversal.recovery.store.RecoveryStore(archive);
+        store.resetStage();
+        store.stageChunks(Map.of(unchanged.key(),EMPTY_COMPOUND,edited.key(),EMPTY_COMPOUND,removed.key(),EMPTY_COMPOUND));
+        store.beginPrepared(world);
+        store.commit(world,java.time.Instant.EPOCH,Map.of("core",new byte[]{1}),Set.of());
+        store.finish(world,java.time.Instant.EPOCH.plusSeconds(1));
+        var metadata = Map.of("core",new byte[]{2});
+        var stats = RecoveryWorlds.safety(store,metadata,Map.of(world,root),java.util.Optional.of(Set.of(edited)));
+        assertEquals(new RecoveryWorlds.SafetyStats(true,2,1),stats);
+        var expected = store.loadSafety();
+        assertEquals(Set.of("core",added.key(),edited.key(),removed.key()),store.changedSinceSafety());
+        assertArrayEquals(new byte[]{10,1,2},expected.get(edited.key()));
+        assertArrayEquals(EMPTY_COMPOUND,store.load(edited.key()));
+        store.clearSafety();
+        store = new com.caxture.manhuntuniversal.recovery.store.RecoveryStore(archive);
+        assertEquals(new RecoveryWorlds.SafetyStats(false,3,0),
+                RecoveryWorlds.safety(store,metadata,Map.of(world,root),java.util.Optional.empty()));
+        store.verifySafety();
+        assertEquals(expected.keySet(),store.safetyKeys());
+        for (var item : expected.entrySet()) assertArrayEquals(item.getValue(),store.loadSafety(item.getKey()));
+    }
+
     @Test void externalChunksResolveInTheirOwnWorldAndMissingFilesFailClosed() throws Exception {
         var slot = new Slot(world, "region", -1, 32);
         write(slot, 0x82, new byte[0]);
