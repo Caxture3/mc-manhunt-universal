@@ -25,6 +25,9 @@ public final class ExampleExtension extends JavaPlugin {
         var result=api.register(this,new ExtensionOptions("example:checkpoint",Set.of()));
         if(result.status()!=OperationStatus.OK)throw new IllegalStateException(result.message());
         registration=result.registration().orElseThrow();
+        // Optional localized heading for all example:* settings in /mhu config.
+        require(api.texts().register(registration, "example:config.category",
+                LocalizedText.bilingual("Checkpoints", "检查点玩法")));
         require(api.configuration().register(registration,new ConfigDefinition<>("example:checkpoint-x",
                 LocalizedText.bilingual("Checkpoint X","检查点 X 坐标"),LocalizedText.bilingual("Memory-only demonstration setting","示例配置只保存在内存"),100,
                 ConfigTypes.integers(-1000000,1000000),new ConfigStorage<Integer>(){

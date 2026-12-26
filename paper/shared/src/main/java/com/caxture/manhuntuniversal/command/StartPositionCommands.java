@@ -45,19 +45,20 @@ final class StartPositionCommands {
     void show(CommandSender sender,String onlyRole){
         var root=registry.find(PlayerStartPositions.KEY).orElseThrow();
         var config=PlayerStartPositions.fromMap((Map<?,?>)root.nextMatchValue());
-        send(sender,"title",language.chatComponent(sender,"config.map-start",Map.of("key",language.text(sender,TITLE_LANGUAGE_KEY)))
+        send(sender,"title",language.component(sender,"config.section",Map.of("title",language.text(sender,TITLE_LANGUAGE_KEY)))
                 .hoverEvent(Component.text(PlayerStartPositions.KEY)));
         for(String role:List.of("hunter","runner")){
             if(onlyRole!=null&&!onlyRole.equals(role))continue;
             var team=config.team(role);String base=PlayerStartPositions.KEY+"."+role;
             var metadata=registry.find(base).orElseThrow();
-            send(sender,role,Component.text("    "+language.text(sender,"start-pos.role."+role)+":",role.equals("hunter")?NamedTextColor.AQUA:NamedTextColor.RED));
+            Component roleName = Component.text("  " + language.text(sender, "start-pos.role." + role),
+                    role.equals("hunter") ? NamedTextColor.AQUA : NamedTextColor.RED);
+            send(sender, role, Component.newline().append(roleName).hoverEvent(Component.text(base)));
             for(String mode:PlayerStartPositions.MODES){
-                Component line=Component.text("        "+language.text(sender,"start-pos.mode."+mode)+(team.mode().equals(mode)?" ✓":""),team.mode().equals(mode)?NamedTextColor.GREEN:NamedTextColor.GRAY);
+                Component line=Component.text("    "+language.text(sender,"start-pos.mode."+mode)+(team.mode().equals(mode)?" ✓":""),team.mode().equals(mode)?NamedTextColor.GREEN:NamedTextColor.GRAY);
                 if(sender instanceof Player)line=line.clickEvent(ClickEvent.runCommand("/mhu config "+base+" "+mode));
                 send(sender,base+"."+mode,line.hoverEvent(Component.text(base)));
                 if(!mode.equals("custom"))continue;
-                send(sender,base+".open",Component.text("        {",NamedTextColor.GRAY));
                 long revision=registry.find(base+".custom").orElseThrow().revision();
                 for(var point:team.custom()){
                     Component remove=language.component(sender,"start-pos.remove",Map.of()).color(NamedTextColor.RED);
@@ -68,16 +69,15 @@ final class StartPositionCommands {
                         var entries=points(current.savedValue());if(!entries.removeIf(value->value.sameCoordinates(point))){show(clicked,null);return;}
                         update(clicked,base+".custom",entries.stream().map(StartPosition::toMap).toList());
                     }));}
-                    send(sender,base+".point",Component.text("            "+StartPositionArguments.describe(sender.getServer(),point)+" ",NamedTextColor.GRAY).append(remove)
+                    send(sender,base+".point",Component.text("      "+StartPositionArguments.describe(sender.getServer(),point)+" ",NamedTextColor.GRAY).append(remove)
                             .hoverEvent(Component.text(point.worldName()+" ("+point.worldId()+")")));
                 }
                 Component add=language.component(sender,"start-pos.add",Map.of()).color(NamedTextColor.GREEN);
                 if(sender instanceof Player player)add=add.clickEvent(ClickEvent.suggestCommand(StartPositionArguments.suggestion(sender.getServer(),role,player.getLocation())));
-                send(sender,base+".add",Component.text("            ").append(add));send(sender,base+".close",Component.text("        }",NamedTextColor.GRAY));
+                send(sender,base+".add",Component.text("      ").append(add));
             }
             if(metadata.lockedBy().isPresent())send(sender,base+".locked",language.component(sender,"config.locked-detail",Map.of("owner",metadata.lockedBy().get(),"reason",metadata.lockReason().orElse(""))));
         }
-        send(sender,"end",Component.text("}",NamedTextColor.GRAY));
     }
     private void send(CommandSender sender,String id,Component line){language.sendComponent(sender,"core:config.player-start-pos."+id,line);}
     private static List<StartPosition> points(Object raw){List<StartPosition> result=new ArrayList<>();for(Object value:(List<?>)raw)result.add(StartPosition.fromMap((Map<?,?>)value));return result;}

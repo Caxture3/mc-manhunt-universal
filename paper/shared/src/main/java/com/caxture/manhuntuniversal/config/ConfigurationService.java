@@ -3,7 +3,7 @@ package com.caxture.manhuntuniversal.config;
 import com.caxture.manhuntuniversal.protocol.LocatorBarStyle;
 import static com.caxture.manhuntuniversal.config.ConfigurationValues.LOCATOR_KEY;
 import org.bukkit.configuration.file.YamlConfiguration;
-import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.plugin.Plugin;
 
 import java.io.File;
 import java.io.IOException;
@@ -48,11 +48,11 @@ public final class ConfigurationService {
         return features == null || features.allows(feature, actor, position, operation);
     }
 
-    public ConfigurationService(JavaPlugin plugin) {
+    public ConfigurationService(Plugin plugin) {
         this(plugin, new AtomicFileWriter());
     }
 
-    ConfigurationService(JavaPlugin plugin, AtomicFileWriter writer) {
+    ConfigurationService(Plugin plugin, AtomicFileWriter writer) {
         this(prepareConfigFile(plugin), writer, plugin.getLogger());
     }
 
@@ -65,7 +65,7 @@ public final class ConfigurationService {
         persistMissingDefaults();
     }
 
-    private static File prepareConfigFile(JavaPlugin plugin) {
+    private static File prepareConfigFile(Plugin plugin) {
         File configFile = new File(plugin.getDataFolder(), "config.yml");
         if (!configFile.exists()) {
             plugin.saveResource("config.yml", false);

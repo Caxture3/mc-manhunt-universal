@@ -14,6 +14,23 @@
 
 选队后 Tab/名称牌立即显示猎人青色、速通者红色。random/退出/清空恢复原来的队伍与 Tab；正式开始时先恢复预览，再由正式身份显示逻辑记录原始状态，避免结束后残留选队颜色。
 
+## 配置分组和语言文件更新
+
+`/mhu config` 将内置项按用途分为六组，再为每个已注册配置的扩展命名空间显示一组。布尔值用绿色显示 `true`，红色显示 `false`。点击 `[展开]` 会在聊天栏追加编辑界面。控制台可输入该行列出的查询命令。
+
+- `/mhu config player-start-pos` 可查看和编辑两队的开局位置。
+- `/mhu config runner-structure-tracker-unlock-time` 显示四种结构的解锁秒数，`-1` 标注为禁用。
+- `/mhu config ore-fortune-level` 的时运范围为 0～10，烈焰棒抢夺范围仍为 0～5。
+
+升级时无需修改已有外部语言文件。插件识别旧版默认排版和矿物时运范围，显示新版内置文案，并保留自定义文本。如需手动调整，可参照[中文资源](../paper/shared/src/main/resources/lang/zh_cn.yml)和[英文资源](../paper/shared/src/main/resources/lang/en_us.yml)合并以下条目。
+
+| 语言键 | 用途 |
+| --- | --- |
+| `config.header`、`config.entry` | 总标题与普通配置行，保留 `{prefix}`、`{key}` 和 `{value}` |
+| `config.section`、`config.category.*` | 标题样式和分类名称，标题使用 `{title}`，扩展组使用 `{name}` |
+| `config.expand`、`config.unlock.*`、`config.disabled` | 展开入口、结构名和禁用说明，入口保留 `{key}` |
+| `config.name.ore-fortune-level`、`config.name.blaze-rod-looting-level` | 时运和抢夺的名称及范围 |
+
 ## 消息交互
 
 未开局时登录，或执行 `/mhu join`，会显示包含猎人、速通者、随机三个按钮的两行本地化消息。按钮调用公开选队命令，实际执行时仍检查会话是否已锁定。
@@ -39,7 +56,7 @@
 - `game.status.surviving-runners`：新增存活速通者计数，使用 `{alive}`、`{total}`。
 - `reason.runner-died`：新版含义为所有速通者淘汰；已有自定义文本可按此更新。
 
-`config.entry` 继续使用 `{key}` 和 `{value}`，其中 `{key}` 现在填入本地化描述；原有中文冒号分隔样式保留。旧结算模板因占位符不匹配会按现有机制回退到内置模板。
+`config.entry` 继续使用 `{key}` 和 `{value}`，其中 `{key}` 现在填入本地化描述；默认以等号分隔名称和值。旧结算模板因占位符不匹配会按现有机制回退到内置模板。
 
 上述选队更新当时没有修改网络协议；当前动态目标界面使用协议 3，见 [API 1.1 指南](extension-api-1.1.md)。旧的迁移验证文件记录当时状态。
 

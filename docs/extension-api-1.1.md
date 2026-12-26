@@ -28,7 +28,16 @@ var owner = result.registration().orElseThrow();
 
 `ConfigDefinition<T>` 提供本地化名称/说明、默认值、类型、`ConfigStorage<T>`、生效时机和单位。**扩展负责自己的存储**；`save` 必须保证失败时旧数据不变，成功后才触发变更回调和核心副作用。不要在主线程的存储委托执行长时间 I/O。
 
-分组配置在 `/mhu config` 展开，点击子项预填点路径，例如 `/mhu config example:interval.minimum `。叶子修改先组装整个新映射，再整体校验并调用一次存储委托，跨字段约束不会被绕过。可编译的完整示例见 [ConfigurationGroupExample](../examples/api-1.1/src/main/java/example/mhu/ConfigurationGroupExample.java)。
+从产品 1.1.7 起，`/mhu config` 将扩展配置按键中冒号前的命名空间分组，顺序取决于首次注册。扩展可自行确定键的命名空间，例如 `example:checkpoint-x` 和 `example:interval` 默认一起显示在“扩展 · EXAMPLE”下。没有配置项的组不会显示。
+
+用现有文本 API 注册 `<namespace>:config.category` 可自定义该组的本地化显示名称。不同命名空间即使标题相同也独立显示。关闭文本句柄后恢复默认标题，已有配置键和存档保持不变。
+
+```java
+api.texts().register(registration, "example:config.category",
+        LocalizedText.bilingual("Checkpoints", "检查点玩法"));
+```
+
+分组配置在 `/mhu config` 中默认折叠，点击 `[展开]` 后可查看子项，点击子项预填点路径，例如 `/mhu config example:interval.minimum `。叶子修改先组装整个新映射，再整体校验并调用一次存储委托，跨字段约束不会被绕过。可编译的完整示例见 [ConfigurationGroupExample](../examples/api-1.1/src/main/java/example/mhu/ConfigurationGroupExample.java)。
 
 | 方法 | 用途 |
 | --- | --- |

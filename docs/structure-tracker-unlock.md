@@ -27,17 +27,14 @@ runner-structure-tracker-unlock-time:
 /mhu config runner-structure-tracker-unlock-time.trial_chambers 0
 ```
 
-父项用于查询整组数据；以点路径修改子项。列表与父项查询显示同一组配置及可点击的子项，悬停显示内部名称，数值项点击预填对应命令。需要原有管理员权限。
-
-映射按多行括号格式显示，例如：
+在 `/mhu config` 的“指南针与追踪”分类点击 `[展开]`，或直接查询父项。悬停显示内部键，点击数值项预填对应命令。需要管理员权限。使用默认值时显示如下。
 
 ```text
-- 速通者结构追踪解锁时间（秒） = {
-    village: 300,
-    bastion_remnant: 900,
-    nether_fortress: 0,
-    trial_chambers: -1
-}
+━━━ 结构追踪解锁时间（秒） ━━━━━━━━━━
+  ▸ 村庄 = 0
+  ▸ 堡垒遗迹 = 0
+  ▸ 下界要塞 = 0
+  ▸ 试炼密室 = -1（禁用）
 ```
 
 四个子项各自预填对应点路径命令，保留末尾空格；点击标题行也会预填第一个子项 village。

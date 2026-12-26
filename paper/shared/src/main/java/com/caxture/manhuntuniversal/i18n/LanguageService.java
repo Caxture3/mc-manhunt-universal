@@ -5,7 +5,7 @@ import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
-import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.plugin.Plugin;
 
 import java.io.File;
 import java.io.InputStream;
@@ -18,7 +18,7 @@ import java.util.Set;
 import java.util.function.BooleanSupplier;
 
 public final class LanguageService {
-    private final JavaPlugin plugin;
+    private final Plugin plugin;
     private final BooleanSupplier showChatPrefix;
     private final Map<SupportedLanguage, YamlConfiguration> builtIn =
             new EnumMap<>(SupportedLanguage.class);
@@ -34,7 +34,7 @@ public final class LanguageService {
         textRegistry = texts; presentation = display;
     }
 
-    public LanguageService(JavaPlugin plugin, BooleanSupplier showChatPrefix) {
+    public LanguageService(Plugin plugin, BooleanSupplier showChatPrefix) {
         this.plugin = plugin;
         this.showChatPrefix = showChatPrefix;
         for (SupportedLanguage language : SupportedLanguage.values()) {
@@ -149,6 +149,14 @@ public final class LanguageService {
                 .map(definition->LanguageTemplateResolver.extension(external.get(languageOf(recipient)),key,definition.fallback(),definition.resolve(languageOf(recipient).resourceName())))
                 .orElseGet(()->resolve(languageOf(recipient),key)));
     }
+    /** An optional extension label can be omitted without producing a missing-language warning. */
+    public String optionalText(CommandSender recipient, String key, String fallback) {
+        var definition = textRegistry == null ? null : textRegistry.definition(key).orElse(null);
+        String label = localizedValue(recipient, key, definition == null
+                ? com.caxture.manhuntuniversal.api.LocalizedText.of(fallback) : definition);
+        return label.isBlank() ? fallback : label;
+    }
+
     public String localizedValue(CommandSender recipient,String key,com.caxture.manhuntuniversal.api.LocalizedText fallback) {
         String normal=LanguageTemplateResolver.extension(external.get(languageOf(recipient)),key,fallback.fallback(),fallback.resolve(languageOf(recipient).resourceName()));
         return textRegistry==null?normal:textRegistry.resolveOverride(textContext(recipient,key,Map.of())).orElse(normal);

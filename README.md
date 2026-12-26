@@ -22,6 +22,8 @@
 
 未开局时登录会收到选队提示。指定猎人不参与速通者随机抽取；开局仍至少需要一名猎人。选择 hunter 后名称牌和 Tab 为青色，runner 为红色；切回 random 时恢复原显示。`status` 同时显示存活速通者人数。
 
+`/mhu config` 按队伍与角色、游戏与开局、指南针与追踪、世界与规则、掉落与交易、界面与显示分组。扩展配置按命名空间追加分组。点击玩家开局位置或结构追踪解锁时间旁的 **[展开]**，即可在聊天栏查看并编辑子项。控制台会列出对应的查询命令。详见[配置分组和语言文件更新](docs/lobby-config.md#配置分组和语言文件更新)。
+
 配置列表及单项查询显示本地化名称，鼠标悬停显示内部键。点击布尔项立即切换当前值并刷新该项；点击数值项会打开聊天输入，预填 `/mhu config <内部名称> `。布尔交互再次检查权限，旧消息也按当前配置值切换；按钮有效期为一小时，过期后可重新查询配置。
 
 `hunter-start-wait-seconds` 默认0秒；开启开局重置后，猎人传送完成进入统一的失明/冻结等待，结束后才发追踪指南针。`player-start-pos` 分别配置两队的世界出生点、个人重生点或按顺序循环使用的自定义位置，并提供点击编辑。两项在倒计时开始时冻结，详见[开局位置与猎人等待](docs/start-setup.md)。
@@ -148,12 +150,12 @@ docs/                   使用说明、设计与验证记录
 
 构建后在各版本模块的 `build/libs/` 中取得部署 JAR。
 
-| 模块 | 部署产物（当前版本 1.1.6） |
+| 模块 | 部署产物（当前版本 1.1.7） |
 | --- | --- |
-| Paper 1.21.11 | `paper/1.21.11/build/libs/manhunt-universal-paper-mc1.21.11-1.1.6.jar` |
-| Paper 26.3 | `paper/26.3/build/libs/manhunt-universal-paper-mc26.3-1.1.6.jar` |
-| Fabric 1.21.11 | `fabric/1.21.11/build/libs/manhunt-universal-fabric-mc1.21.11-1.1.6.jar` |
-| Fabric 26.3 | `fabric/26.3/build/libs/manhunt-universal-fabric-mc26.3-1.1.6.jar` |
+| Paper 1.21.11 | `paper/1.21.11/build/libs/manhunt-universal-paper-mc1.21.11-1.1.7.jar` |
+| Paper 26.3 | `paper/26.3/build/libs/manhunt-universal-paper-mc26.3-1.1.7.jar` |
+| Fabric 1.21.11 | `fabric/1.21.11/build/libs/manhunt-universal-fabric-mc1.21.11-1.1.7.jar` |
+| Fabric 26.3 | `fabric/26.3/build/libs/manhunt-universal-fabric-mc26.3-1.1.7.jar` |
 
 Paper JAR 放到对应版本服务器的 `plugins/`；Fabric JAR 放到对应版本客户端的 `mods/`，并安装 Fabric Loader 和对应版本 Fabric API。不要安装 `-sources.jar` 或 `-dev.jar`，也不需要单独安装 `common`、`protocol` JAR。
 

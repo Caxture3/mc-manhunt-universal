@@ -124,8 +124,7 @@ public final class ManhuntUniversalPlugin extends JavaPlugin {
         gameManager.onVictoryDecision(extensionApi::decidingVictory);
         getServer().getPluginManager().registerEvents(extensionApi, this);
         MhuCommand handler = new MhuCommand(
-                gameManager, gameStart, activeGame, configuration, language, presentation, teamPresenter, clock);
-        handler.configurationRegistry(configurationRegistry);
+                gameManager, gameStart, activeGame, configuration, configurationRegistry, language, presentation, teamPresenter, clock);
         PluginCommand command = Objects.requireNonNull(getCommand("mhu"), "mhu command is missing");
         // Let the executor perform the permission check so its denial is localized per client.
         command.setPermission(null);
