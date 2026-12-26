@@ -1,5 +1,11 @@
 package com.caxture.manhuntuniversal.tracking;
 
+import com.caxture.manhuntuniversal.api.WorldPosition;
+import com.caxture.manhuntuniversal.api.locating.PortalPassage;
+import com.caxture.manhuntuniversal.api.locating.PositionHistory;
+import java.time.Instant;
+import java.util.ArrayDeque;
+import java.util.List;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -14,6 +20,55 @@ public final class TrackingSessionState {
     private final Map<UUID, Map<TrackingWorldKind, UUID>> recentWorlds = new HashMap<>();
     private final Map<UUID, TrackingSearchToken> currentSearches = new HashMap<>();
     private long nextVersion;
+    public static final int PASSAGE_LIMIT = 32;
+    private record PendingPortal(TrackingPosition from, UUID destination, long tick) {}
+    private final Map<UUID, PendingPortal> pendingPortals = new HashMap<>();
+    private final Map<UUID, ArrayDeque<PortalPassage>> passages = new HashMap<>();
+
+    void teleport(UUID player, TrackingPosition from, TrackingPosition to, boolean portal, long tick) {
+        pendingPortals.remove(player);
+        if (portal && (from.worldKind() == TrackingWorldKind.NETHER && to.worldKind() == TrackingWorldKind.OVERWORLD
+                || from.worldKind() == TrackingWorldKind.OVERWORLD && to.worldKind() == TrackingWorldKind.NETHER))
+            pendingPortals.put(player, new PendingPortal(from, to.worldId(), tick));
+    }
+
+    void forgetTeleport(UUID player) { pendingPortals.remove(player); }
+
+    void arrived(UUID player, UUID source, TrackingPosition actual, Instant at, long tick) {
+        var pending = pendingPortals.remove(player);
+        if (pending == null || !pending.from.worldId().equals(source) || !pending.destination.equals(actual.worldId())
+                || tick - pending.tick > 1) return;
+        var history = passages.computeIfAbsent(player, ignored -> new ArrayDeque<>());
+        if (history.size() >= PASSAGE_LIMIT) history.removeFirst();
+        history.addLast(new PortalPassage(point(pending.from), point(actual), at));
+        recordPosition(player, pending.from);
+        recordPosition(player, actual);
+    }
+
+    private static WorldPosition point(TrackingPosition value) {
+        return new WorldPosition(value.worldId(), value.x(), value.y(), value.z());
+    }
+
+    public Map<UUID, List<PortalPassage>> passageSnapshot() {
+        Map<UUID, List<PortalPassage>> saved = new HashMap<>();
+        passages.forEach((id, entries) -> saved.put(id, List.copyOf(entries)));
+        return Map.copyOf(saved);
+    }
+
+    void restorePassages(Map<UUID, List<PortalPassage>> saved) {
+        saved.forEach((id, entries) -> passages.put(id, new ArrayDeque<>(entries)));
+    }
+
+    PositionHistory history(UUID player, WorldPosition live) {
+        var known = new LinkedHashMap<UUID, WorldPosition>();
+        positions.getOrDefault(player, Map.of()).forEach((world, pos) -> known.put(world, point(pos)));
+        if (live != null) {
+            known.remove(live.worldId());
+            known.put(live.worldId(), live);
+        }
+        return new PositionHistory(sessionId, player, List.copyOf(known.values()),
+                passages.containsKey(player) ? List.copyOf(passages.get(player)) : List.of());
+    }
 
     public TrackingSessionState(UUID sessionId) {
         this.sessionId = sessionId;

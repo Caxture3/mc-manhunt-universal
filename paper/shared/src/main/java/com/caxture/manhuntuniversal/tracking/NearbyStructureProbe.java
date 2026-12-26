@@ -34,6 +34,8 @@ final class NearbyStructureProbe {
     }
 
     /** A native locate result may be inspected even when its generated chunk is not resident. */
+    boolean pending(Query query) { return pending.containsKey(query); }
+
     void requestTarget(Query query) {
         request(query, true);
     }

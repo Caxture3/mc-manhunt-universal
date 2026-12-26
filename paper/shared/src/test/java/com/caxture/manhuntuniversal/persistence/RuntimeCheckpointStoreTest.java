@@ -22,6 +22,24 @@ class RuntimeCheckpointStoreTest {
         return new RuntimeCheckpoint(at.plusSeconds(12),Optional.of(game.snapshot()),countdown?7:0,Set.of(a),Map.of(a,Optional.empty(),b,Optional.of(new BlindnessSnapshot(123,1,true,false,false))),
                 Map.of(a,new RunnerSpectatorService.OriginalMode(game.id(),GameMode.CREATIVE)),Map.of(b,"{\"text\":\"original\"}"),Map.of(a,"core:village"),Map.of("runner-count",1,"reset-players-at-start",false),Map.of(a,List.of(new com.caxture.manhuntuniversal.tracking.TrackingPosition(UUID.randomUUID(),com.caxture.manhuntuniversal.tracking.TrackingWorldKind.NETHER,1.5,70,2.5))));
     }
+    @Test void portalHistorySurvivesDiskRecoveryAndNewSessionButIsOptionalInOldFiles() throws Exception {
+        var old = value(false);
+        var entrance = new com.caxture.manhuntuniversal.api.WorldPosition(UUID.randomUUID(), 25.5, 66, 40);
+        var exit = new com.caxture.manhuntuniversal.api.WorldPosition(UUID.randomUUID(), 7, 48, 8);
+        var passage = new com.caxture.manhuntuniversal.api.locating.PortalPassage(entrance, exit, at);
+        var saved = new RuntimeCheckpoint(old.savedAt(),old.game(),0,old.pendingResets(),old.blindness(),
+                old.spectatorModes(),old.listRestores(),old.trackingSelections(),old.frozenConfig(),
+                old.positions(),old.startup(), Map.of(a, List.of(passage)));
+        var store = new RuntimeCheckpointStore(directory.resolve("runtime-state.yml"), new AtomicFileWriter());
+        store.save(saved);
+        assertEquals(saved.passages(), store.load().orElseThrow().passages());
+        var loaded = RecoveryCheckpoint.read(RecoveryCheckpoint.encode(saved), old.game().orElseThrow().id(), saved.savedAt());
+        assertEquals(saved.passages(), RecoveryCheckpoint.rebind(loaded, UUID.randomUUID(), at.plusSeconds(40)).passages());
+        var legacy = RuntimeCheckpointCodec.write(old);
+        legacy.set("portal-passages", null);
+        assertTrue(RuntimeCheckpointCodec.read(legacy).passages().isEmpty());
+    }
+
     @Test void roundTripsRunningCountdownAndCleanupDebtThenWritesATombstone() throws Exception {
         var store=new RuntimeCheckpointStore(directory.resolve("runtime-state.yml"),new AtomicFileWriter());
         assertTrue(store.load().isEmpty());

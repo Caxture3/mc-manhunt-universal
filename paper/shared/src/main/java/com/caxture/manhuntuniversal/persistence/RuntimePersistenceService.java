@@ -77,7 +77,7 @@ public final class RuntimePersistenceService {
         var current = games.activeSession().orElseThrow();
         active.starts().restore(current,remapped.startup());
         installPlayers(remapped);
-        active.resumeRunning(current,remapped.positions(),remapped.trackingSelections());
+        active.resumeRunning(current,remapped.positions(),remapped.trackingSelections(),remapped.passages());
         store.save(capture());
     }
 
@@ -129,7 +129,7 @@ public final class RuntimePersistenceService {
                 if(current.state()==SessionState.COUNTDOWN) {
                     plugin.getServer().getOnlinePlayers().forEach(active::playerJoined);
                     start.resumeCountdown(current,saved.countdownSeconds());
-                } else if(current.state()==SessionState.RUNNING)active.resumeRunning(current,saved.positions(),saved.trackingSelections());
+                } else if(current.state()==SessionState.RUNNING)active.resumeRunning(current,saved.positions(),saved.trackingSelections(),saved.passages());
                 game.ifPresent(value->plugin.getLogger().info("Resumed game "+value.id()+" ("+value.state()+"); offline time was paused"));
             } catch(RuntimeException|LinkageError error) {
                 blocked=true;
@@ -142,7 +142,8 @@ public final class RuntimePersistenceService {
         Optional<GameSession> game=games.activeSession().filter(value->value.state()!=SessionState.SETTLING);
         return new RuntimeCheckpoint(Instant.now(clock),game.map(GameSession::snapshot),game.filter(value->value.state()==SessionState.COUNTDOWN).map(value->Math.max(1,active.countdownRemaining(value.id()))).orElse(0),
                 game.isPresent()?pending.resetSnapshot():Set.of(),pending.blindnessSnapshot(),active.spectatorSnapshot(),identity.snapshotListRestores(),
-                game.isPresent()?tracking.selectionSnapshot():Map.of(),game.isPresent()?configs.frozenCoreSnapshot():Map.of(),game.isPresent()?tracking.positionSnapshot():Map.of(),game.isPresent()?active.starts().snapshot():Optional.empty());
+                game.isPresent()?tracking.selectionSnapshot():Map.of(),game.isPresent()?configs.frozenCoreSnapshot():Map.of(),game.isPresent()?tracking.positionSnapshot():Map.of(),game.isPresent()?active.starts().snapshot():Optional.empty(),
+                game.isPresent()?tracking.passageSnapshot():Map.of());
     }
     public void saveCurrent() {
         if(blocked||closing||recovering||!gate.mayWrite(games.activeSession().map(GameSession::id)))return;

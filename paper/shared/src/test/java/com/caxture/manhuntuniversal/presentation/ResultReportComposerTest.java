@@ -15,6 +15,19 @@ import java.nio.charset.StandardCharsets;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ResultReportComposerTest {
+    @Test void drawLabelsWorkInBothLanguagesAndPrivacyModes() throws Exception {
+        var result = new GameResult(UUID.randomUUID(), GameWinner.DRAW, GameResultReason.CUSTOM,
+                Instant.EPOCH, List.of(), List.of(), List.of(), List.of(), Optional.empty(), Optional.empty());
+        for (String locale : List.of("zh_cn", "en_us")) {
+            var language = bundled(locale);
+            for (boolean hidden : List.of(false, true)) {
+                var report = ResultReportComposer.compose(result, (key, args) -> language.getString(key), id -> "", hidden);
+                assertEquals(language.getString("game.result.draw-title"), report.placeholders().get("winner"));
+                assertNotEquals(language.getString("winner.hunters"), report.placeholders().get("winner"));
+            }
+        }
+    }
+
     @Test void reasonlessReportsResolveBundledTemplatesWithLegacyExternalAttributionPresent() throws Exception {
         var result = new GameResult(UUID.randomUUID(), GameWinner.RUNNERS, GameResultReason.CUSTOM,
                 Instant.EPOCH, List.of(), List.of(), List.of(), List.of(), Optional.empty(), Optional.empty());

@@ -86,6 +86,7 @@ game:
     hidden-report: "{prefix}§6Winner: {winner}§6 - {reason}"
     hidden-report-no-reason: "{prefix}§6Winner: {winner}"
     runners-title: "§cSpeedrunners Win"
+    draw-title: "§eDraw"
     hunters-title: "§bHunters Win"
     full-report: |-
       {prefix}§6════ Game Result ════
@@ -200,6 +201,7 @@ reason:
   admin-stopped: "Stopped by an administrator"
   plugin-disabled: "Plugin disabled"
 winner:
+  draw: "§eDraw"
   runners: "§cSpeedrunners"
   hunters: "§bHunters"
 common:

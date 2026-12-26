@@ -26,6 +26,10 @@ import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
 
+import com.caxture.manhuntuniversal.api.locating.*;
+import com.caxture.manhuntuniversal.api.WorldPosition;
+import com.caxture.manhuntuniversal.api.tracking.LocateResult;
+import java.util.function.BiConsumer;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -38,7 +42,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
-public final class CompassTrackingService {
+public final class CompassTrackingService implements ReadOnlyLocatingService.Backend {
     private static final int OFFHAND_SLOT = 40;
     private static final int PREFERRED_HOTBAR_SLOT = 8;
     private static final List<Structure> VILLAGES = List.of(
@@ -82,6 +86,9 @@ public final class CompassTrackingService {
             com.caxture.manhuntuniversal.client.TrackingClientPublisher clients) {
         extensions = new ExtendedTrackingController(plugin, this, configuration, languages, clients, owned, match, clock);
         return extensions.registry;
+    }
+    public LocatingService locating() {
+        return extensions.locating;
     }
     public void applyDynamicSelection(Player player, com.caxture.manhuntuniversal.protocol.DynamicTrackingChoose choice) {
         if (extensions != null) extensions.choose(player, choice);
@@ -135,12 +142,13 @@ public final class CompassTrackingService {
     }
 
     public void start(GameSession session) {
-        start(session,Map.of());
+        start(session,Map.of(),Map.of());
     }
-    private void start(GameSession session,Map<UUID,List<TrackingPosition>> knownPositions) {
+    private void start(GameSession session,Map<UUID,List<TrackingPosition>> knownPositions,Map<UUID,List<PortalPassage>> passages) {
         stopSearchTicker();
         clearRuntimeState();
         state = new TrackingSessionState(session.id(),knownPositions);
+        state.restorePassages(passages);
         settings = session.settings().trackingSettings();
         if (extensions != null) extensions.begin(session);
         unlockAnnouncements.begin(session.id(), availability(session,
@@ -157,8 +165,16 @@ public final class CompassTrackingService {
     }
     public Map<UUID,String> selectionSnapshot() { return extensions==null?Map.of():extensions.selectionSnapshot(); }
     public Map<UUID,List<TrackingPosition>> positionSnapshot() { return state==null?Map.of():state.positionSnapshot(); }
-    public void resume(GameSession session,Map<UUID,List<TrackingPosition>> positions,Map<UUID,String> selections) {
-        start(session,positions);
+    public Map<UUID,List<PortalPassage>> passageSnapshot() { return state == null ? Map.of() : state.passageSnapshot(); }
+    @Override public Optional<PositionHistory> history(UUID id) {
+        if (state == null || runningSession().flatMap(game -> game.participant(id)).isEmpty()) return Optional.empty();
+        var live = onlinePlayer(id);
+        return Optional.of(state.history(id, live == null || pendingPlayers.needsReset(id)
+                ? null : ExtendedTrackingController.point(live.getLocation())));
+    }
+    public void resume(GameSession session,Map<UUID,List<TrackingPosition>> positions,Map<UUID,String> selections,
+                       Map<UUID,List<PortalPassage>> passages) {
+        start(session,positions,passages);
         if(state==null||!state.sessionId().equals(session.id()))return;
         if(extensions!=null)extensions.restoreSelections(selections);
         tick(session);
@@ -356,12 +372,20 @@ public final class CompassTrackingService {
         runningSession().ifPresent(this::tick);
     }
 
-    public void playerTeleported(Player player, Location from, Location to) {
+    public void portalArrived(Player player, UUID source) {
+        if (state != null) state.arrived(player.getUniqueId(), source, position(player.getLocation()), Instant.now(clock), searchCycle);
+    }
+
+    public void playerTeleported(Player player, Location from, Location to, boolean portal) {
         if (state == null) {
             return;
         }
         recordPosition(player.getUniqueId(), from);
-        recordPosition(player.getUniqueId(), to);
+        if (from == null || from.getWorld() == null || to == null || to.getWorld() == null
+                || runningSession().flatMap(game -> game.participant(player.getUniqueId())).isEmpty()) return;
+        state.teleport(player.getUniqueId(), position(from), position(to), portal, searchCycle);
+        // A portal event contains an exit search origin. Only a successful world change supplies the arrival.
+        if (from.getWorld().equals(to.getWorld()) && !portal) recordPosition(player.getUniqueId(), to);
         if (from != null && from.getWorld() != null
                 && to != null && to.getWorld() != null
                 && TrackingPolicy.shouldInvalidateForTeleport(position(from), position(to))) {
@@ -370,6 +394,7 @@ public final class CompassTrackingService {
     }
 
     public void playerQuit(Player player) {
+        if (state != null) state.forgetTeleport(player.getUniqueId());
         if (extensions != null) extensions.observe(player);
         if (extensions != null) extensions.leave(player.getUniqueId());
         recordCurrentPosition(player);
@@ -563,7 +588,7 @@ public final class CompassTrackingService {
     }
 
     private boolean canSelect(GameSession session, Player player) {
-        if (extensions != null) return session != null && extensions.visible(player.getUniqueId()) && extensionMaySelect(player, true);
+        if (extensions != null) return session != null && (extensions.selectable(player.getUniqueId()) || extensions.visible(player.getUniqueId())) && extensionMaySelect(player, true);
         return session != null
                 && configuration.coreEffect(com.caxture.manhuntuniversal.api.feature.CoreFeatureIds.TRACKING_COMPASS_USE,
                 player, player.getLocation(), "tracking-selection")
@@ -722,6 +747,11 @@ public final class CompassTrackingService {
             if (liveWorld != null) completeStatic(token, origin,
                     result.map(point -> location(liveWorld, point)).orElse(null), Instant.now(clock));
         });
+        scheduleStructure(work, world, target, origin);
+    }
+
+    private void scheduleStructure(SharedSearchCache<StructureSearchKey, PortalPoint>.Work work, World world,
+                                   TrackingTargetId target, Location origin) {
         if (work == null) return;
         TrackingSearchQueue.Request request = searchQueue.replace(
                 work.id(), TrackingSearchQueue.Lane.STATIC);
@@ -737,6 +767,94 @@ public final class CompassTrackingService {
         searchQueue.add(
                 request,
                 () -> runStructureStep(work, world, () -> completeSingleSearch(world, target, work, origin)));
+    }
+
+    // The subscriber is a fresh job UUID, never a player UUID. All work shares the existing budgets.
+    @Override public void queryNative(UUID subscriber, LocationQuery query, BiConsumer<Optional<PortalPoint>, Boolean> callback) {
+        World world = Objects.requireNonNull(server.getWorld(query.origin().worldId()));
+        var p = query.origin();
+        Location origin = new Location(world, p.x(), p.y(), p.z());
+        if (query.targetId().equals(LocationQuery.NETHER_PORTAL)) {
+            portalEngine.requestChecked(subscriber, new PortalSearchEngine.Query(p.worldId(), point(origin), query.radiusBlocks()), callback);
+            return;
+        }
+        TrackingTargetId target = ExtendedTrackingController.nativeTarget(query.targetId());
+        var key = new StructureSearchKey(p.worldId(), target, p.x(), p.y(), p.z(), Math.ceilDiv(query.radiusBlocks(), 16));
+        scheduleStructure(sharedStructures.requestChecked(subscriber, key, callback), world, target, origin);
+    }
+
+    @Override public void cancelQuery(UUID subscriber) {
+        sharedStructures.cancel(subscriber);
+        portalEngine.cancel(subscriber);
+    }
+
+    @Override public boolean supports(LocationQuery query) {
+        if (settings == null || query.radiusBlocks() > settings.searchRadiusBlocks()) return false;
+        var origin = query.origin();
+        World world = server.getWorld(origin.worldId());
+        if (world == null || Math.abs(origin.x()) > 30_000_000 || Math.abs(origin.z()) > 30_000_000
+                || Math.abs(origin.y()) > 30_000_000) return false;
+        var kind = worldKind(world);
+        if (query.targetId().equals(LocationQuery.NETHER_PORTAL))
+            return kind == TrackingWorldKind.NETHER || kind == TrackingWorldKind.OVERWORLD;
+        var target = ExtendedTrackingController.nativeTarget(query.targetId());
+        if (target != TrackingTargetId.NONE)
+            return ExtendedTrackingController.id(target).equals(query.targetId()) && target.targetWorldKind().orElseThrow() == kind;
+        var def = extensions.registry.definition(query.targetId()).orElse(null);
+        if (def == null) return false;
+        return switch (def.world().mode()) {
+            case CURRENT -> true;
+            case FIXED -> def.world().fixedWorldId().orElseThrow().equals(origin.worldId());
+            case NETHER -> kind == TrackingWorldKind.NETHER;
+            case OVERWORLD -> kind == TrackingWorldKind.OVERWORLD;
+            case END -> kind == TrackingWorldKind.END;
+        };
+    }
+
+    private static NearbyStructureProbe.Query probe(UUID world, TrackingTargetId target, PortalPoint point) {
+        return new NearbyStructureProbe.Query(world, new PortalSearchCursor.Chunk(point.x() >> 4, point.z() >> 4), target);
+    }
+
+    // Empty means the no-generation metadata probe is still in flight.
+    @Override public Optional<LocateResult> queryResult(LocationQuery query, Optional<PortalPoint> result, boolean probeStarted) {
+        var p = query.origin();
+        World world = server.getWorld(p.worldId());
+        if (world == null) return Optional.of(LocateResult.failed("World unloaded"));
+        if (query.targetId().equals(LocationQuery.NETHER_PORTAL)) {
+            if (result.isEmpty()) return Optional.of(LocateResult.notFound("No portal in range"));
+            PortalPoint portal = result.get();
+            if (world.isChunkLoaded(portal.x() >> 4, portal.z() >> 4)
+                    && world.getBlockAt(portal.x(), portal.y(), portal.z()).getType() != Material.NETHER_PORTAL) {
+                portalBlocksChanged(world, portal.x(), portal.z());
+                return Optional.of(LocateResult.failed("Portal invalidated"));
+            }
+            return Optional.of(LocateResult.found(new WorldPosition(p.worldId(), portal.x(), portal.y(), portal.z()), query.targetId()));
+        }
+        var target = ExtendedTrackingController.nativeTarget(query.targetId());
+        if (result.isPresent()) {
+            var probe = probe(p.worldId(), target, result.get());
+            if (!probeStarted) nearbyStructures.requestTarget(probe);
+            if (nearbyStructures.pending(probe)) return Optional.empty();
+        }
+        var origin = new TrackingPosition(p.worldId(), worldKind(world), p.x(), p.y(), p.z());
+        var best = structureTargets.nearest(target, origin, result.orElse(null), query.radiusBlocks()).orElse(null);
+        if (best == null || Math.hypot(best.x()-p.x(), best.z()-p.z()) > query.radiusBlocks())
+            return Optional.of(LocateResult.notFound("No structure in range"));
+        var destination = new WorldPosition(p.worldId(), best.x(), best.y(), best.z());
+        return Optional.of(new LocateResult(LocateResult.Status.FOUND, Optional.of(destination), query.targetId(), "",
+                structureTargets.bounds(target, best)));
+    }
+
+    @Override public Optional<StructureBounds> knownBounds(UUID player) {
+        var snapshot = extensions.registry.snapshot(player).orElse(null);
+        if (snapshot == null || snapshot.destination().isEmpty()) return Optional.empty();
+        if (extensions.handles(player)) return extensions.result(player).flatMap(LocateResult::bounds);
+        var target = ExtendedTrackingController.nativeTarget(snapshot.targetId().orElse(null));
+        if (target == TrackingTargetId.NONE) return Optional.empty();
+        WorldPosition pos = snapshot.destination().get();
+        var world = server.getWorld(pos.worldId());
+        if (world == null) return Optional.empty();
+        return structureTargets.bounds(target, new TrackingPosition(pos.worldId(), worldKind(world), pos.x(), pos.y(), pos.z()));
     }
 
     private void runStructureStep(SharedSearchCache<StructureSearchKey, PortalPoint>.Work work,
@@ -807,7 +925,10 @@ public final class CompassTrackingService {
         if (state == null || !state.isCurrent(token)) {
             return;
         }
-        if (result != null) structureTargets.recordPoint(token.worldId(), token.target(), point(result));
+        if (result != null) {
+            structureTargets.recordPoint(token.worldId(), token.target(), point(result));
+            nearbyStructures.requestTarget(probe(token.worldId(), token.target(), point(result)));
+        }
         staticSearches.put(token.playerId(), new StaticSearchState(
                 token.target(), token.worldId(), origin, result, searchedAt, false, token));
     }
@@ -1003,7 +1124,8 @@ public final class CompassTrackingService {
         var names = languages.item(player, "core:compass.name", false, List.of(languages.component(player, "tracking.compass.name", Map.of())));
         meta.itemName(names.isEmpty() ? Component.empty() : names.getFirst());
         boolean controlled = extensions != null && extensions.overridden(player.getUniqueId());
-        List<Component> lore = kind.loreKeys(controlled).stream()
+        boolean selectable = controlled && extensions.selectable(player.getUniqueId());
+        List<Component> lore = (selectable ? TrackingCompassKind.RUNNER.loreKeys(false) : kind.loreKeys(controlled)).stream()
                 .map(key -> languages.component(player, key, Map.of()))
                 .toList();
         meta.lore(languages.item(player, "core:compass.lore", true, lore));
@@ -1206,6 +1328,8 @@ public final class CompassTrackingService {
                     portalEngine.cancel(playerId);
                 }
             }
+            if (extensions != null) extensions.locating.invalidate(q -> q.origin().worldId().equals(worldId)
+                    && q.targetId().equals(LocationQuery.NETHER_PORTAL));
             portalEngine.invalidateChunks(worldId, entry.getValue());
             changed = true;
         }
@@ -1337,12 +1461,17 @@ public final class CompassTrackingService {
 
     boolean extensionMaySelect(Player player, boolean held) {
         GameSession session = runningSession().orElse(null);
-        return session != null && state != null && state.sessionId().equals(session.id()) && session.isRunnerAlive(player.getUniqueId())
-                && (extensions==null||!extensions.overridden(player.getUniqueId()))
-                && !pendingPlayers.needsReset(player.getUniqueId()) && configuration.get(BooleanConfigKey.RUNNER_COMPASS_ENABLED)
+        UUID id = player.getUniqueId();
+        if (session == null || state == null || !state.sessionId().equals(session.id()) || player.isDead()
+                || pendingPlayers.needsReset(id) || startupHeld.test(id) || session.isEliminatedParticipant(id)) return false;
+        boolean task = extensions != null && extensions.selectable(id);
+        if (!task && (!session.isRunnerAlive(id) || extensions != null && extensions.overridden(id)
+                || !configuration.get(BooleanConfigKey.RUNNER_COMPASS_ENABLED))) return false;
+        TrackingCompassKind kind = session.isRunnerAlive(id) ? TrackingCompassKind.RUNNER : TrackingCompassKind.HUNTER;
+        return session.participant(id).isPresent()
+                && (!held || isCurrentCompass(player.getInventory().getItemInMainHand(), session.id(), kind))
                 && configuration.coreEffect(com.caxture.manhuntuniversal.api.feature.CoreFeatureIds.TRACKING_COMPASS_USE,
-                player, player.getLocation(), held ? "tracking-selection" : "tracking-api")
-                && (!held || isCurrentCompass(heldCompass(player), session.id(), TrackingCompassKind.RUNNER));
+                        player, player.getLocation(), held ? "tracking-selection" : "tracking-api");
     }
     boolean extensionMayControl(UUID id) {
         if(startupHeld.test(id))return false;
@@ -1399,6 +1528,8 @@ public final class CompassTrackingService {
                     search.result(), search.searchedAt(), false, search.token()));
             deferredNativeRefresh.request(player, search.searchedAt().plusSeconds(extensionSettings().retargetCooldownSeconds()));
         }
+        extensions.locating.invalidate(q -> !q.targetId().equals(LocationQuery.NETHER_PORTAL)
+                && matches.test(q.origin().worldId(), ExtendedTrackingController.nativeTarget(q.targetId())));
         sharedStructures.invalidateMatching(key -> matches.test(key.worldId(), key.target()));
         nearbyStructures.invalidate(matches);
         if (scope.playerId().isPresent() && specific == null)
@@ -1410,6 +1541,8 @@ public final class CompassTrackingService {
     void extensionProjectionInvalidated(UUID player) { lastDisplays.remove(player); }
     private TrackingDisplay overrideDisplay(Player player,Instant now,boolean allowSearch) {
         UUID id=player.getUniqueId();
+        if (extensions.selectable(id) && extensions.effectiveTarget(id).isEmpty())
+            return status("tracking.actionbar.runner-select-target");
         if(extensions.disabled(id))return new TrackingDisplay("tracking.actionbar.disabled",Map.of(),null,player.getWorld());
         if(extensions.playerOverride(id)) {
             var target=extensions.playerTarget(id).orElse(null);Location destination=null;

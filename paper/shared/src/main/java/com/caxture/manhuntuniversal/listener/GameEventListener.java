@@ -44,19 +44,22 @@ public final class GameEventListener implements Listener {
     @EventHandler(priority = EventPriority.MONITOR)
     public void onChangedWorld(PlayerChangedWorldEvent event) {
         if (coordinator.recovering()) return;
+        coordinator.portalArrived(event.getPlayer(), event.getFrom().getUID());
         coordinator.playerChangedWorld(event.getPlayer());
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onTeleport(PlayerTeleportEvent event) {
         if (coordinator.recovering()) return;
-        coordinator.playerTeleported(event.getPlayer(), event.getFrom(), event.getTo());
+        coordinator.playerTeleported(event.getPlayer(), event.getFrom(), event.getTo(),
+                event.getCause() == PlayerTeleportEvent.TeleportCause.NETHER_PORTAL);
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onPortal(PlayerPortalEvent event) {
         if (coordinator.recovering()) return;
-        coordinator.playerTeleported(event.getPlayer(), event.getFrom(), event.getTo());
+        coordinator.playerTeleported(event.getPlayer(), event.getFrom(), event.getTo(),
+                event.getCause() == PlayerTeleportEvent.TeleportCause.NETHER_PORTAL);
     }
 
     @EventHandler(priority = EventPriority.MONITOR)

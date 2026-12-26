@@ -86,6 +86,7 @@ game:
     hidden-report: "{prefix}§6胜方：{winner}§6 - {reason}"
     hidden-report-no-reason: "{prefix}§6胜方：{winner}"
     runners-title: "§c速通者获胜"
+    draw-title: "§e平局"
     hunters-title: "§b猎人获胜"
     full-report: |-
       {prefix}§6════ 游戏结算 ════
@@ -200,6 +201,7 @@ reason:
   admin-stopped: "管理员停止"
   plugin-disabled: "插件停用"
 winner:
+  draw: "§e平局"
   runners: "§c速通者"
   hunters: "§b猎人"
 common:

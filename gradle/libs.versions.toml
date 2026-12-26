@@ -1,5 +1,5 @@
 [versions]
-extension-api = "1.3.0"
+extension-api = "1.4.0"
 loom = "1.18.4"
 fabric-loader = "0.19.5"
 minecraft12111 = "1.21.11"

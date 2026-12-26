@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.function.BiConsumer;
 import java.util.function.LongSupplier;
 import java.util.function.Predicate;
 
@@ -33,6 +34,10 @@ final class SharedSearchCache<K, V> {
 
     /** Returns new work only to the first subscriber; a hit/join invokes or retains the callback. */
     Work request(UUID subscriber, K key, Consumer<Optional<V>> callback) {
+        return requestChecked(subscriber, key, (result, succeeded) -> callback.accept(result));
+    }
+
+    Work requestChecked(UUID subscriber, K key, BiConsumer<Optional<V>, Boolean> callback) {
         Work previous = subscriptions.get(subscriber);
         if (previous != null && previous.key.equals(key)) {
             previous.callbacks.put(subscriber, callback);
@@ -41,7 +46,7 @@ final class SharedSearchCache<K, V> {
         cancel(subscriber);
         Cached<V> hit = cached.get(key);
         if (hit != null && nanoTime.getAsLong() - hit.createdAt < hit.ttl) {
-            callback.accept(hit.value);
+            callback.accept(hit.value, true);
             return null;
         }
         cached.remove(key);
@@ -88,7 +93,7 @@ final class SharedSearchCache<K, V> {
     final class Work {
         private final UUID id = UUID.randomUUID();
         private final K key;
-        private final Map<UUID, Consumer<Optional<V>>> callbacks = new LinkedHashMap<>();
+        private final Map<UUID, BiConsumer<Optional<V>, Boolean>> callbacks = new LinkedHashMap<>();
 
         private Work(K key) { this.key = key; }
         UUID id() { return id; }
@@ -108,7 +113,7 @@ final class SharedSearchCache<K, V> {
             discard(this);
             RuntimeException failure = null;
             for (var recipient : recipients) {
-                try { recipient.accept(result); }
+                try { recipient.accept(result, cacheResult); }
                 catch (RuntimeException exception) {
                     if (failure == null) failure = exception;
                     else failure.addSuppressed(exception);

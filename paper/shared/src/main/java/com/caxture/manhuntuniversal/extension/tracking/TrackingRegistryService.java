@@ -12,6 +12,7 @@ public final class TrackingRegistryService implements TrackingRegistry {
         Optional<TrackingViewerContext> viewer(UUID player);
         boolean maySelect(UUID player);
         default boolean overridden(UUID player) { return false; }
+        default List<String> selectableTargets(UUID player) { return List.of(); }
         Optional<String> selection(UUID player);
         void selection(UUID player, String target);
         Optional<TrackingSnapshot> snapshot(UUID player);
@@ -94,12 +95,14 @@ public final class TrackingRegistryService implements TrackingRegistry {
         owned.requireThread(); var viewer = runtime.viewer(player).orElse(null);
         if (viewer == null) return Optional.empty(); knownPlayers.add(player);
         List<TrackingOptionSnapshot> options = new ArrayList<>();
+        var allowed = runtime.selectableTargets(player);
         for (var entry : definitions.values().stream().sorted(Comparator.comparingInt((Definition value) -> value.value.order()).thenComparing(value -> value.value.id())).toList()) {
             TargetAvailability available = availability(entry, viewer, source);
             if (available.visible()) options.add(new TrackingOptionSnapshot(entry.value.id(), labels.resolve(viewer,entry.value.id(),"name",entry.value.name()),
                     labels.resolve(viewer,entry.value.id(),"secondary-name",entry.value.secondaryName()),labels.resolve(viewer,entry.value.id(),"description",entry.value.description()),
                     entry.value.order(), entry.value.appearance(), available));
         }
+        if (!allowed.isEmpty()) options.sort(Comparator.comparingInt(option -> allowed.indexOf(option.id())));
         return Optional.of(new TrackingMenuSnapshot(revision, runtime.selection(player), options));
     }
     public TargetAvailability availability(String target, UUID player, TrackingChange.Source source) {
@@ -107,6 +110,12 @@ public final class TrackingRegistryService implements TrackingRegistry {
         return definition == null || viewer == null ? TargetAvailability.hidden() : availability(definition, viewer, source);
     }
     private TargetAvailability availability(Definition entry, TrackingViewerContext viewer, TrackingChange.Source source) {
+        var allowed = runtime.selectableTargets(viewer.playerId());
+        if (!allowed.isEmpty()) {
+            // A task grant has its own visibility, independent of the runner menu and its unlock history.
+            return allowed.contains(entry.value.id()) && (entry.owner == null || owned.valid(entry.owner))
+                    ? TargetAvailability.available() : TargetAvailability.hidden();
+        }
         var key = new ViewerTarget(viewer.playerId(), entry.value.id());
         if(!evaluating.add(key))return previous.getOrDefault(key,TargetAvailability.hidden());
         if(entry.owner!=null&&!owned.valid(entry.owner)){evaluating.remove(key);return TargetAvailability.hidden();}
@@ -183,12 +192,15 @@ public final class TrackingRegistryService implements TrackingRegistry {
         if (mutation.context().expectedRevision() >= 0 && mutation.context().expectedRevision() != match.revision()
                 || mutation.expectedDirectoryRevision() >= 0 && mutation.expectedDirectoryRevision() != revision)
             return ExtensionResult.rejected(OperationStatus.STALE_REVISION, "Match or target directory changed");
+        if (runtime.overridden(mutation.playerId()))
+            return ExtensionResult.rejected(OperationStatus.PLAYER_UNAVAILABLE, "Manual tracking is under task control");
         return eligible(mutation.playerId()) ? null : ExtensionResult.rejected(OperationStatus.PLAYER_UNAVAILABLE, "Player cannot use runner tracking");
     }
     private boolean eligible(UUID player) {
         var viewer = runtime.viewer(player).orElse(null); if (viewer == null || viewer.match().isEmpty() || !runtime.maySelect(player)) return false;
         var match = viewer.match().get(); var participant = match.participants().get(player);
-        return match.state() == MatchState.RUNNING && participant != null && participant.role() == TeamRole.RUNNER && !participant.eliminated();
+        return match.state() == MatchState.RUNNING && participant != null && !participant.eliminated()
+                && (participant.role() == TeamRole.RUNNER || !runtime.selectableTargets(player).isEmpty());
     }
     private void changeSelection(UUID player, String target, TrackingChange.Source source) {
         Optional<String> old = runtime.selection(player); if (Objects.equals(old.orElse(null), target)) return;

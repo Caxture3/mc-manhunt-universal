@@ -117,7 +117,7 @@ class PaperExtensionServiceTest {
         var trackingField = PaperExtensionService.class.getDeclaredField("trackingRegistry"); trackingField.setAccessible(true); trackingField.set(h.service,targets);
         com.caxture.manhuntuniversal.api.paper.PaperManhuntUniversalApi api = h.service;
         var owner = h.register("example:integrated",Set.of());
-        assertEquals("1.3.0",api.apiVersion());
+        assertEquals("1.4.0",api.apiVersion());
         assertTrue(api.capabilities().containsAll(Set.of(Capability.CONFIGURATION_REGISTRY,Capability.DYNAMIC_TRACKING)));
         int[] stored = {1};
         assertTrue(api.configuration().register(owner,new ConfigDefinition<>("example:count",LocalizedText.of("Count"),LocalizedText.of(""),1,
@@ -425,6 +425,20 @@ class PaperExtensionServiceTest {
         assertEquals(SessionState.SETTLING, h.session.state());
         assertEquals("manual", h.finished.customReason());
         assertEquals(2, h.events.stream().filter(MatchFinishingEvent.class::isInstance).count());
+    }
+
+    @Test void drawGoesThroughNormalFinishingPolicyAndResult() {
+        Harness h = new Harness();
+        h.manager.onVictoryDecision(h.service::decidingVictory);
+        var owner = h.service.register(h.owner, new ExtensionOptions("draw", Set.of(ControlDomain.VICTORY)))
+                .registration().orElseThrow();
+        assertTrue(h.service.capabilities().contains(Capability.DRAW));
+        var victory = new Victory(MatchWinner.DRAW, "Friendly fire");
+        assertEquals(OperationStatus.OK, h.service.control().finish(h.context(owner), victory).status());
+        assertEquals(GameWinner.DRAW, h.finished.winner());
+        assertEquals("Friendly fire", h.finished.customReason());
+        assertEquals(victory, h.events.stream().filter(MatchFinishingEvent.class::isInstance)
+                .map(MatchFinishingEvent.class::cast).findFirst().orElseThrow().getVictory());
     }
 
     @Test void replacementVictoryPolicyAndFinishingEventCanChangeWinnerAndReason() {

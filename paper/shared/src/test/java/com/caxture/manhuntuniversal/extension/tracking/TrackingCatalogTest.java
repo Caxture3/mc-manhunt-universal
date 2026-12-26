@@ -18,6 +18,7 @@ class TrackingCatalogTest {
     private TeamRole role = TeamRole.RUNNER;
     private boolean eliminated;
     private boolean overridden;
+    private List<String> allowed = List.of();
     private final TrackingRegistryService.Runtime runtime = new TrackingRegistryService.Runtime() {
         public Optional<TrackingViewerContext> viewer(UUID id) {
             if (!id.equals(player)) return Optional.empty();
@@ -25,7 +26,8 @@ class TrackingCatalogTest {
                     Map.of(player, new ParticipantSnapshot(player, "Alex", role, eliminated)), Optional.empty());
             return Optional.of(new TrackingViewerContext(player, "en_us", new WorldPosition(world, 0, 70, 0), "overworld", Optional.of(match), Instant.EPOCH));
         }
-        public boolean maySelect(UUID id) { return !overridden; }
+        public boolean maySelect(UUID id) { return !overridden || !allowed.isEmpty(); }
+        public List<String> selectableTargets(UUID id) { return allowed; }
         public boolean overridden(UUID id) { return overridden; }
         public Optional<String> selection(UUID id) { return Optional.ofNullable(selected); }
         public void selection(UUID id, String target) { selected = target; }
@@ -40,6 +42,24 @@ class TrackingCatalogTest {
                 (request, cancellation) -> CompletableFuture.completedFuture(LocateResult.notFound("test")));
     }
     private TrackingMutation mutation(long revision) { return new TrackingMutation(new MutationContext(owner, session, 1, "test"), player, revision); }
+    @Test void restrictedHunterMenuUsesOnlyGrantedTargetsAndRejectsStaleOrForgedChoices() {
+        role = TeamRole.HUNTER;
+        for (String id : List.of("test:fortress", "test:bastion", "test:village")) registry.register(owner, target(id));
+        registry.availability(owner, "test:bastion", 1, viewer -> TargetAvailability.hidden());
+        assertFalse(registry.choose(player, "test:fortress", registry.revision()));
+        overridden = true;
+        allowed = List.of("test:fortress", "test:bastion");
+        var menu = registry.menu(player).orElseThrow();
+        assertEquals(allowed, menu.options().stream().map(TrackingOptionSnapshot::id).toList());
+        assertFalse(registry.choose(player, "test:village", menu.revision()));
+        assertFalse(registry.choose(player, "test:bastion", menu.revision()-1));
+        assertTrue(registry.choose(player, "test:bastion", menu.revision()));
+        assertEquals("test:bastion", selected);
+        assertFalse(registry.clear(mutation(-1)).successful());
+        eliminated = true;
+        assertFalse(registry.choose(player, "test:fortress", menu.revision()));
+    }
+
     @Test void registerSelectAndUnregisterInvalidateTheTargetAndStaleMenuRevision() {
         var handle = registry.register(owner, target("test:checkpoint")).value().orElseThrow();
         long revision = registry.menu(player).orElseThrow().revision();

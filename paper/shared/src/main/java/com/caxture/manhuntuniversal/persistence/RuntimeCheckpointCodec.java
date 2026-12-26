@@ -7,6 +7,8 @@ import org.bukkit.GameMode;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import java.time.Instant;
+import com.caxture.manhuntuniversal.api.WorldPosition;
+import com.caxture.manhuntuniversal.api.locating.PortalPassage;
 import java.util.*;
 import java.util.function.Function;
 
@@ -29,6 +31,10 @@ final class RuntimeCheckpointCodec {
         Map<String,Object> modes=new LinkedHashMap<>();saved.spectatorModes().forEach((id,value)->modes.put(id.toString(),Map.of("session",value.sessionId().toString(),"mode",value.gameMode().name())));
         yaml.set("spectator-modes",modes);yaml.set("list-restores",uuidMap(saved.listRestores()));yaml.set("tracking-selections",uuidMap(saved.trackingSelections()));yaml.set("frozen-config",saved.frozenConfig());
         Map<String,Object> positions=new LinkedHashMap<>();saved.positions().forEach((id,values)->positions.put(id.toString(),values.stream().map(value->Map.of("world",value.worldId().toString(),"kind",value.worldKind().name(),"x",value.x(),"y",value.y(),"z",value.z())).toList()));yaml.set("positions",positions);
+        Map<String,Object> passages = new LinkedHashMap<>();
+        saved.passages().forEach((id, entries) -> passages.put(id.toString(), entries.stream().map(entry ->
+                Map.of("entrance", point(entry.entrance()), "exit", point(entry.exit()), "at", entry.at().toString())).toList()));
+        yaml.set("portal-passages", passages);
         return yaml;
     }
     static RuntimeCheckpoint read(YamlConfiguration yaml) {
@@ -42,9 +48,23 @@ final class RuntimeCheckpointCodec {
         Map<UUID,RunnerSpectatorService.OriginalMode> modes=new LinkedHashMap<>();
         map(yaml.get("spectator-modes")).forEach((id,raw)->{var value=map(raw);modes.put(UUID.fromString(id),new RunnerSpectatorService.OriginalMode(uuid(value.get("session")),GameMode.valueOf(text(value.get("mode")))));});
         Map<UUID,List<TrackingPosition>> positions=new LinkedHashMap<>();map(yaml.get("positions")).forEach((id,raw)->positions.put(UUID.fromString(id),list(raw,entry->{var value=map(entry);return new TrackingPosition(uuid(value.get("world")),TrackingWorldKind.valueOf(text(value.get("kind"))),decimal(value.get("x")),decimal(value.get("y")),decimal(value.get("z")));})));
+        Map<UUID,List<PortalPassage>> passages = new LinkedHashMap<>();
+        if (yaml.contains("portal-passages")) map(yaml.get("portal-passages")).forEach((id, raw) ->
+                passages.put(UUID.fromString(id), list(raw, item -> {
+                    var fields = map(item);
+                    return new PortalPassage(readPoint(fields.get("entrance")), readPoint(fields.get("exit")),
+                            Instant.parse(text(fields.get("at"))));
+                })));
         return new RuntimeCheckpoint(Instant.parse(text(yaml.get("saved-at"))),Optional.ofNullable(yaml.get("game")).map(RuntimeCheckpointCodec::readGame),integer(yaml.get("countdown")),
                 new LinkedHashSet<>(readIds(yaml.get("pending-resets"))),blindness,modes,readUuidMap(yaml.get("list-restores")),readUuidMap(yaml.get("tracking-selections")),map(yaml.get("frozen-config")),positions,
-                Optional.ofNullable(yaml.get("startup")).map(value->StartupPlan.fromMap(map(value))));
+                Optional.ofNullable(yaml.get("startup")).map(value->StartupPlan.fromMap(map(value))), passages);
+    }
+    private static Map<String,Object> point(WorldPosition p) {
+        return Map.of("world", p.worldId().toString(), "x", p.x(), "y", p.y(), "z", p.z());
+    }
+    private static WorldPosition readPoint(Object raw) {
+        var p = map(raw);
+        return new WorldPosition(uuid(p.get("world")), decimal(p.get("x")), decimal(p.get("y")), decimal(p.get("z")));
     }
     private static Map<String,Object> game(SessionSnapshot game) {
         Map<String,Object> out=new LinkedHashMap<>();

@@ -21,6 +21,35 @@ class TrackingControlServiceTest {
             Map.of(player,new ParticipantSnapshot(player,"Alex",role,eliminated)),Optional.empty()));}
     final TrackingControlService service=new TrackingControlService(owned,this::match,id->true,id->id.equals("test:hidden"),()->8,changed::add);
     TrackingControlMutation mutation(long rev){return new TrackingControlMutation(new TrackingMutation(new MutationContext(owner,session,matchRevision,"task"),player,8),rev);}
+    @Test void taskChoiceCanBeRestoredButDoesNotLeakIntoTheNextGrant() {
+        var ids = List.of("test:hidden");
+        assertThrows(IllegalArgumentException.class, () -> TrackingOverrideRequest.selectable(ids, "test:outside"));
+        var restored = TrackingOverrideRequest.selectable(ids, "test:hidden");
+        service.apply(mutation(0), restored).value().orElseThrow();
+        assertEquals(Optional.of("test:hidden"), service.snapshot(player).orElseThrow().targetId());
+        assertThrows(IllegalArgumentException.class, () -> service.choose(player, "test:outside"));
+        service.choose(player, null);
+        assertTrue(service.snapshot(player).orElseThrow().targetId().isEmpty());
+        service.choose(player, "test:hidden");
+        service.apply(mutation(1), TrackingOverrideRequest.selectable(ids)).value().orElseThrow();
+        assertTrue(service.snapshot(player).orElseThrow().targetId().isEmpty());
+    }
+
+    @Test void grantsValidateAllIdsAndOnlyTheCurrentHandleCanRevoke() {
+        assertThrows(IllegalArgumentException.class, () -> TrackingOverrideRequest.selectable(List.of()));
+        assertThrows(IllegalArgumentException.class, () -> TrackingOverrideRequest.selectable(List.of("a","a")));
+        assertFalse(service.apply(mutation(0), TrackingOverrideRequest.selectable(List.of("test:hidden","test:missing"))).successful());
+        var grant = TrackingOverrideRequest.selectable(List.of("test:hidden"));
+        var first = service.apply(mutation(0),grant).value().orElseThrow();
+        assertEquals(grant.selectableTargets(), service.snapshot(player).orElseThrow().selectableTargets());
+        var second = service.apply(mutation(1),grant).value().orElseThrow();
+        first.close();
+        assertTrue(second.active());
+        owned.closeOwner(owner);
+        assertFalse(second.active());
+        assertTrue(service.snapshot(player).orElseThrow().selectableTargets().isEmpty());
+    }
+
     @Test void bothRolesCanForceHiddenTargetsAndOldHandlesCannotClearReplacement(){
         var old=service.apply(mutation(0),TrackingOverrideRequest.target("test:hidden")).value().orElseThrow();
         assertEquals(TrackingOverrideMode.TARGET,service.snapshot(player).orElseThrow().mode());

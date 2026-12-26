@@ -25,6 +25,7 @@ final class ExtendedTrackingController implements TrackingRegistryService.Runtim
     private final Clock clock;
     final TrackingRegistryService registry;
     final TrackingControlService control;
+    final ReadOnlyLocatingService locating;
     private final PlayerTrackingIndex players=new PlayerTrackingIndex(4096);
     private final Map<UUID,PlayerTrackingCandidate> playerTargets=new HashMap<>();
     private final TrackingLocateCoordinator coordinator;
@@ -53,6 +54,7 @@ final class ExtendedTrackingController implements TrackingRegistryService.Runtim
                 id->registry.definition(id).isPresent(),registry::revision,this::controlChanged);
         registry.installControl(control);
         coordinator = new TrackingLocateCoordinator(owned, System::nanoTime, this::current, this::completed);
+        locating = new ReadOnlyLocatingService(owned, match, tracking, registry, coordinator, System::nanoTime);
         menus = new DynamicTrackingSelectionPresenter(clients, language, player -> tracking.extensionMaySelect(player, true),
                 (player, sessionId, authorization, revision, target) -> match.get().filter(value -> value.id().equals(sessionId)).isPresent()
                         && registry.choose(player.getUniqueId(), target, revision));
@@ -79,12 +81,16 @@ final class ExtendedTrackingController implements TrackingRegistryService.Runtim
                 player.getWorld().getEnvironment().name().toLowerCase(Locale.ROOT), current, Instant.now(clock)));
     }
     @Override public boolean maySelect(UUID player) {
-        Player live = plugin.getServer().getPlayer(player); return !overridden(player) && live != null && tracking.extensionMaySelect(live, false);
+        Player live = plugin.getServer().getPlayer(player); return live != null && tracking.extensionMaySelect(live, false);
     }
     @Override public boolean overridden(UUID player) { return control.binding(player).isPresent(); }
+    @Override public List<String> selectableTargets(UUID player) {
+        return control.binding(player).map(value -> value.request().selectableTargets()).orElse(List.of());
+    }
+    boolean selectable(UUID player) { return !selectableTargets(player).isEmpty(); }
     Optional<String> effectiveTarget(UUID player) {
         var binding=control.binding(player).orElse(null);
-        return binding==null?selection(player):binding.request().targetId();
+        return binding == null || selectable(player) ? selection(player) : binding.request().targetId();
     }
     boolean playerOverride(UUID player) { return control.binding(player).map(value->value.request().playerId().isPresent()||value.request().selector().isPresent()).orElse(false); }
     boolean disabled(UUID player) { return control.binding(player).map(value->value.request().mode()==TrackingOverrideMode.DISABLED).orElse(false); }
@@ -114,16 +120,22 @@ final class ExtendedTrackingController implements TrackingRegistryService.Runtim
         if(scheduled||!plugin.isEnabled())return;scheduled=true;
         plugin.getServer().getScheduler().runTask(plugin,()->{scheduled=false;tracking.extensionRefreshNow();});
     }
-    @Override public Optional<String> selection(UUID player) { return Optional.ofNullable(selections.get(player)); }
+    @Override public Optional<String> selection(UUID player) { return selectable(player) ? control.choice(player) : Optional.ofNullable(selections.get(player)); }
     @Override public void selection(UUID player, String target) {
-        pendingRestores.remove(player);
+        boolean task = selectable(player);
+        if (task) control.choose(player, target);
+        else {
+            pendingRestores.remove(player);
+            if (target == null) selections.remove(player); else selections.put(player, target);
+            if (overridden(player)) return;
+        }
         coordinator.cancel(player); queries.remove(player); announced.remove(player);
-        if (target == null) selections.remove(player); else selections.put(player, target);
-        if(!overridden(player))tracking.extensionSelection(player, nativeTarget(target));
+        tracking.extensionSelection(player, nativeTarget(target));
     }
     @Override public Optional<TrackingSnapshot> snapshot(UUID player) { return tracking.extensionSnapshot(player, effectiveTarget(player)); }
     @Override public void refresh(UUID player) { TrackingLocateQuery query = queries.get(player); if (query != null) query.refresh = true; tracking.extensionRefreshRequested(player); }
     @Override public void invalidate(TrackingInvalidation scope) {
+        if (scope.playerId().isEmpty()) locating.invalidate(q -> scope.targetId().map(q.targetId()::equals).orElse(true));
         tracking.extensionInvalidateNative(scope);
         coordinator.invalidate(request -> scope.playerId().map(request.playerId()::equals).orElse(true)
                 && scope.targetId().map(request.targetId()::equals).orElse(true));
@@ -136,7 +148,9 @@ final class ExtendedTrackingController implements TrackingRegistryService.Runtim
     }
     @Override public void catalogChanged() {
         control.catalogChanged();
-        for (UUID player : List.copyOf(selections.keySet())) if (registry.definition(selections.get(player)).isEmpty()) selection(player, null);
+        for (UUID player : List.copyOf(selections.keySet())) if (registry.definition(selections.get(player)).isEmpty()) {
+            if (overridden(player)) selections.remove(player); else selection(player, null);
+        }
         if (scheduled || !plugin.isEnabled()) return; scheduled = true;
         plugin.getServer().getScheduler().runTask(plugin, () -> { scheduled = false; advance(TrackingChange.Source.REGISTRATION); tracking.extensionRefreshNow(); });
     }
@@ -161,7 +175,7 @@ final class ExtendedTrackingController implements TrackingRegistryService.Runtim
         for (Player player : plugin.getServer().getOnlinePlayers()) if (viewer(player.getUniqueId()).isPresent()) {restorePlayer(player.getUniqueId());cacheMenu(player, source);}
     }
     private void cacheMenu(Player player, TrackingChange.Source source) {
-        if(overridden(player.getUniqueId())){menus.close(player);return;}
+        if(overridden(player.getUniqueId()) && !selectable(player.getUniqueId())){menus.close(player);return;}
         registry.menu(player.getUniqueId(), source).ifPresent(menu -> {
             visible.put(player.getUniqueId(), !menu.options().isEmpty()); menus.update(player, menu);
         });
@@ -176,10 +190,10 @@ final class ExtendedTrackingController implements TrackingRegistryService.Runtim
     void invalidatePlayer(UUID player) { coordinator.cancel(player); queries.remove(player); announced.remove(player);
         Player live = plugin.getServer().getPlayer(player); if (live != null) menus.close(live); else menus.forget(player); }
     void leave(UUID player) { invalidatePlayer(player); registry.forget(player); visible.remove(player); }
-    void end() { control.clear();players.clear();playerTargets.clear();coordinator.clear(); menus.clear(plugin.getServer()); queries.clear(); selections.clear(); pendingRestores.clear();visible.clear(); announced.clear(); }
-    void unload(UUID world) { coordinator.invalidate(request -> request.origin().worldId().equals(world) || request.viewer().worldId().equals(world));
+    void end() { locating.invalidate(q -> true); control.clear();players.clear();playerTargets.clear();coordinator.clear(); menus.clear(plugin.getServer()); queries.clear(); selections.clear(); pendingRestores.clear();visible.clear(); announced.clear(); }
+    void unload(UUID world) { locating.invalidate(q -> q.origin().worldId().equals(world)); coordinator.invalidate(request -> request.origin().worldId().equals(world) || request.viewer().worldId().equals(world));
         queries.entrySet().removeIf(entry -> entry.getValue().request.origin().worldId().equals(world) || entry.getValue().request.viewer().worldId().equals(world)); }
-    void tick() { coordinator.tick(); }
+    void tick() { coordinator.tick(); locating.tick(); }
     boolean handles(UUID player) {
         String target = effectiveTarget(player).orElse(null); TrackingLocateQuery query = queries.get(player);
         return target != null && registry.customLocator(target) && (query == null || query.result == null || query.result.status() != LocateResult.Status.USE_CORE);
@@ -209,6 +223,7 @@ final class ExtendedTrackingController implements TrackingRegistryService.Runtim
         if (binding == null || !coordinator.request(request, binding)) { queries.remove(player.getUniqueId()); return; }
     }
     private boolean current(LocateRequest request) {
+        if (locating.current(request)) return true;
         TrackingLocateQuery query = queries.get(request.playerId());
         return query != null && query.current(request) && request.targetRevision() == registry.revision()
                 && effectiveTarget(request.playerId()).filter(request.targetId()::equals).isPresent()
@@ -218,6 +233,7 @@ final class ExtendedTrackingController implements TrackingRegistryService.Runtim
                 && (overridden(request.playerId())||registry.availability(request.targetId(), request.playerId(), TrackingChange.Source.PLAYER_STATE).selectable());
     }
     private void completed(TrackingLocateCoordinator.Completion completion) {
+        if (locating.complete(completion)) return;
         TrackingLocateQuery query = queries.get(completion.request().playerId()); if (query == null) return;
         query.pending = false; query.result = completion.result();
         if (query.result.status() == LocateResult.Status.USE_CORE && nativeTarget(query.request.targetId()) == TrackingTargetId.NONE)
@@ -245,7 +261,7 @@ final class ExtendedTrackingController implements TrackingRegistryService.Runtim
         if (player != null && maySelect(change.playerId())) {
             if (change.kind() == TrackingChange.Kind.SELECTION) language.send(player,
                     change.targetId().isEmpty() ? "tracking.selection.cleared" : "tracking.selection.changed", Map.of("target", name(change.playerId(), change.targetId())));
-            if (change.kind() == TrackingChange.Kind.AVAILABILITY && change.before().filter(value -> value.remainingMillis() > 0).isPresent()
+            if (!selectable(change.playerId()) && change.kind() == TrackingChange.Kind.AVAILABILITY && change.before().filter(value -> value.remainingMillis() > 0).isPresent()
                     && change.after().filter(TargetAvailability::selectable).isPresent())
                 language.send(player, "tracking.selection.unlocked", Map.of("target", name(change.playerId(), change.targetId())));
         }

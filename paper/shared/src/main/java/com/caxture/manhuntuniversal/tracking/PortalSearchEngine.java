@@ -51,6 +51,11 @@ final class PortalSearchEngine {
         if (work != null) jobs.put(work.id(), new Job(work));
     }
 
+    void requestChecked(UUID subscriber, Query query, java.util.function.BiConsumer<Optional<PortalPoint>, Boolean> callback) {
+        var work = results.requestChecked(subscriber, query, callback);
+        if (work != null) jobs.put(work.id(), new Job(work));
+    }
+
     void cancel(UUID subscriber) { results.cancel(subscriber); }
 
     /** Soft global budget: a single synchronous column read cannot be interrupted. */

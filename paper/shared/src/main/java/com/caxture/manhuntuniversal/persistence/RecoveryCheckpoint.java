@@ -37,6 +37,6 @@ public final class RecoveryCheckpoint {
         spectators.replaceAll((player,mode) -> mode.sessionId().equals(old.id())
                 ? new RunnerSpectatorService.OriginalMode(id,mode.gameMode()) : mode);
         return new RuntimeCheckpoint(now,Optional.of(session),0,saved.pendingResets(),saved.blindness(),
-                spectators,saved.listRestores(),saved.trackingSelections(),saved.frozenConfig(),saved.positions(),startup);
+                spectators,saved.listRestores(),saved.trackingSelections(),saved.frozenConfig(),saved.positions(),startup,saved.passages());
     }
 }

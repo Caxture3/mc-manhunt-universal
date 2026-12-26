@@ -39,6 +39,11 @@ public final class PaperExtensionService implements PaperManhuntUniversalApi, Ga
     private java.util.function.BooleanSupplier hideRoles = () -> false;
     private com.caxture.manhuntuniversal.presentation.ObserverIdentityPresentation observerIdentity;
     private com.caxture.manhuntuniversal.extension.tracking.TrackingRegistryService trackingRegistry;
+    private com.caxture.manhuntuniversal.api.locating.LocatingService locating;
+    @Override public com.caxture.manhuntuniversal.api.locating.LocatingService locating() {
+        requireThread();
+        return locating == null ? PaperManhuntUniversalApi.super.locating() : locating;
+    }
     private org.bukkit.scheduler.BukkitTask refreshTask;
     private boolean available = true;
     private int mutationDepth;
@@ -138,14 +143,15 @@ public final class PaperExtensionService implements PaperManhuntUniversalApi, Ga
         presentationRegistry = new com.caxture.manhuntuniversal.extension.presentation.PresentationRegistryService(children, () -> hideRoles.getAsBoolean());
     }
 
-    @Override public String apiVersion() { return "1.3.0"; }
+    @Override public String apiVersion() { return "1.4.0"; }
     @Override public Set<Capability> capabilities() {
         var supported=EnumSet.of(Capability.MATCH_QUERY,Capability.MATCH_CONTROL,Capability.ROLE_CONTROL,Capability.PARTICIPANT_CONTROL,
-                Capability.ELIMINATION_POLICY,Capability.VICTORY_POLICY,Capability.PAPER_EVENTS,Capability.RECOVERY);
+                Capability.ELIMINATION_POLICY,Capability.VICTORY_POLICY,Capability.PAPER_EVENTS,Capability.RECOVERY,Capability.DRAW);
         if(configurationRegistry!=null)supported.addAll(Set.of(Capability.CONFIGURATION_REGISTRY,Capability.FEATURE_POLICIES,Capability.TEXT_OVERRIDES,Capability.PRESENTATION_CONTROL));
         if(observerIdentity!=null)supported.add(Capability.OBSERVER_IDENTITY);
         if(trackingRegistry!=null)supported.addAll(Set.of(Capability.DYNAMIC_TRACKING,Capability.ASYNC_TRACKING_LOCATORS,Capability.TRACKING_EVENTS,
-                Capability.FORCED_TRACKING,Capability.REALTIME_PLAYER_TRACKING));
+                Capability.FORCED_TRACKING,Capability.REALTIME_PLAYER_TRACKING,Capability.SELECTABLE_TRACKING,
+                Capability.READ_ONLY_LOCATING, Capability.POSITION_HISTORY, Capability.PORTAL_HISTORY));
         return Set.copyOf(supported);
     }
     @Override public MatchQuery matches() { return query; }
@@ -163,6 +169,7 @@ public final class PaperExtensionService implements PaperManhuntUniversalApi, Ga
     public void installTracking(JavaPlugin plugin, com.caxture.manhuntuniversal.tracking.CompassTrackingService tracking,
                                 com.caxture.manhuntuniversal.client.PaperTrackingClientPublisher clients) {
         requireThread(); trackingRegistry = tracking.enableExtensions(children, this::current, clients);
+        locating = tracking.locating();
         clients.setDynamicSelectionHandler(tracking::applyDynamicSelection);
         refreshTask = server.getScheduler().runTaskTimer(plugin, () -> presentationRegistry.flushRefresh(request -> {
             if (observerIdentity != null && request.scopes().contains(com.caxture.manhuntuniversal.api.paper.presentation.RefreshScope.IDENTITY)) observerIdentity.refreshSoon();

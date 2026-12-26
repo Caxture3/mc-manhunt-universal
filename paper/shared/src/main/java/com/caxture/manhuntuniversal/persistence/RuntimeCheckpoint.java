@@ -3,6 +3,8 @@ package com.caxture.manhuntuniversal.persistence;
 import com.caxture.manhuntuniversal.game.*;
 import com.caxture.manhuntuniversal.player.*;
 import java.time.*;
+import com.caxture.manhuntuniversal.api.locating.PortalPassage;
+import com.caxture.manhuntuniversal.tracking.TrackingSessionState;
 import java.util.*;
 
 /** Complete core-owned continuation state. Extension callbacks and world objects never enter this value. */
@@ -11,13 +13,26 @@ public record RuntimeCheckpoint(Instant savedAt, Optional<SessionSnapshot> game,
                                 Map<UUID,RunnerSpectatorService.OriginalMode> spectatorModes,
                                 Map<UUID,String> listRestores, Map<UUID,String> trackingSelections, Map<String,Object> frozenConfig,
                                 Map<UUID,java.util.List<com.caxture.manhuntuniversal.tracking.TrackingPosition>> positions,
-                                Optional<StartupPlan> startup) {
+                                Optional<StartupPlan> startup, Map<UUID,List<PortalPassage>> passages) {
+    public RuntimeCheckpoint(Instant savedAt,Optional<SessionSnapshot> game,int countdownSeconds,Set<UUID> pendingResets,Map<UUID,Optional<BlindnessSnapshot>> blindness,
+                             Map<UUID,RunnerSpectatorService.OriginalMode> spectatorModes,Map<UUID,String> listRestores,Map<UUID,String> trackingSelections,Map<String,Object> frozenConfig,
+                             Map<UUID,java.util.List<com.caxture.manhuntuniversal.tracking.TrackingPosition>> positions,Optional<StartupPlan> startup) {
+        this(savedAt, game, countdownSeconds, pendingResets, blindness, spectatorModes, listRestores, trackingSelections, frozenConfig, positions, startup, Map.of());
+    }
     public RuntimeCheckpoint(Instant savedAt,Optional<SessionSnapshot> game,int countdownSeconds,Set<UUID> pendingResets,Map<UUID,Optional<BlindnessSnapshot>> blindness,
                              Map<UUID,RunnerSpectatorService.OriginalMode> spectatorModes,Map<UUID,String> listRestores,Map<UUID,String> trackingSelections,Map<String,Object> frozenConfig,
                              Map<UUID,java.util.List<com.caxture.manhuntuniversal.tracking.TrackingPosition>> positions){this(savedAt,game,countdownSeconds,pendingResets,blindness,spectatorModes,listRestores,trackingSelections,frozenConfig,positions,Optional.empty());}
     public RuntimeCheckpoint {
         Objects.requireNonNull(savedAt);Objects.requireNonNull(game);
         Objects.requireNonNull(startup);
+        var history = new LinkedHashMap<UUID,List<PortalPassage>>();
+        passages.forEach((id, entries) -> {
+            if (entries.size() > TrackingSessionState.PASSAGE_LIMIT) throw new IllegalArgumentException("Too many portal passages");
+            history.put(id, List.copyOf(entries));
+        });
+        passages = Map.copyOf(history);
+        if (!passages.isEmpty() && game.filter(value -> value.state() == SessionState.RUNNING).isEmpty())
+            throw new IllegalArgumentException("Portal history outside a running match");
         if(startup.isPresent()&&(game.isEmpty()||!startup.get().sessionId().equals(game.get().id())))throw new IllegalArgumentException("Invalid startup session");
         pendingResets=Set.copyOf(pendingResets);blindness=Map.copyOf(blindness);spectatorModes=Map.copyOf(spectatorModes);
         listRestores=Map.copyOf(listRestores);trackingSelections=Map.copyOf(trackingSelections);
@@ -32,7 +47,7 @@ public record RuntimeCheckpoint(Instant savedAt, Optional<SessionSnapshot> game,
         if(game.isEmpty()&&(!pendingResets.isEmpty()||!trackingSelections.isEmpty()||!frozenConfig.isEmpty()||!positions.isEmpty()))throw new IllegalArgumentException("Active state without game");
         if(game.isPresent()) {
             Set<UUID> roster=new HashSet<>();game.get().participants().forEach(player->roster.add(player.id()));
-            if(!roster.containsAll(pendingResets)||!roster.containsAll(trackingSelections.keySet())||!roster.containsAll(positions.keySet()))throw new IllegalArgumentException("Unknown game participant");
+            if(!roster.containsAll(pendingResets)||!roster.containsAll(trackingSelections.keySet())||!roster.containsAll(positions.keySet())||!roster.containsAll(passages.keySet()))throw new IllegalArgumentException("Unknown game participant");
             if(startup.isPresent()&&(!roster.containsAll(startup.get().targets().keySet())||!roster.containsAll(startup.get().anchors().keySet())
                     ||game.get().settings().resetPlayersAtStart()&&!startup.get().targets().keySet().equals(roster)))throw new IllegalArgumentException("Invalid startup participant destinations");
         }

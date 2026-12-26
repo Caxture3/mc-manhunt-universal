@@ -28,7 +28,7 @@ final class DynamicTrackingSelectionPresenter {
         this.clients = clients; this.languages = languages; this.eligible = eligible; this.choice = choice;
     }
     void open(Player player, UUID session, TrackingMenuSnapshot menu) {
-        close(player); if (menu.options().isEmpty()) return;
+        close(player); if (menu.options().isEmpty() || !eligible.test(player)) return;
         var authorization = authorizations.issue(player.getUniqueId(), session);
         Window window = new Window(session, authorization.authorizationId(), menu); windows.put(player.getUniqueId(), window);
         window.fabric = clients.supportsCompatibleClient(player.getUniqueId()) && languages.allowMenu(player, "core:tracking.menu", true)
@@ -48,13 +48,16 @@ final class DynamicTrackingSelectionPresenter {
     boolean choose(Player player, UUID session, long authorization, long revision, String target) {
         Window window = windows.get(player.getUniqueId());
         if (window == null || !window.session.equals(session) || window.authorization != authorization
-                || window.menu.revision() != revision || !eligible.test(player)) return false;
+                || window.menu.revision() != revision || !eligible.test(player)
+                || windows.get(player.getUniqueId()) != window || window.menu.options().stream()
+                        .noneMatch(option -> option.id().equals(target) && option.availability().selectable())) return false;
         if (!choice.choose(player, session, authorization, revision, target)) return false;
         close(player); return true;
     }
     void cancel(Player player, UUID session, long authorization) {
         Window window = windows.get(player.getUniqueId());
-        if (window != null && window.session.equals(session) && window.authorization == authorization) close(player);
+        if (window != null && window.session.equals(session) && window.authorization == authorization
+                && eligible.test(player) && windows.get(player.getUniqueId()) == window) close(player);
     }
     void close(Player player) {
         Window window = windows.remove(player.getUniqueId()); authorizations.invalidate(player.getUniqueId());
@@ -77,7 +80,7 @@ final class DynamicTrackingSelectionPresenter {
                     ? option.description() : option.availability().reason())).width(150).action(action).build();
         }).toList();
         var exit = ActionButton.builder(Component.translatable("gui.cancel")).width(150)
-                .action(callback(player, window, rendered, () -> close(player),true,directory)).build();
+                .action(callback(player, window, rendered, () -> cancel(player, window.session, window.authorization),true,directory)).build();
         Dialog dialog = Dialog.create(factory -> factory.empty()
                 .base(DialogBase.builder(languages.component(player, "tracking.dialog.title", Map.of())).canCloseWithEscape(true)
                         .afterAction(DialogBase.DialogAfterAction.NONE).pause(false).build())

@@ -117,8 +117,11 @@ public final class VanillaMatchPresentation implements MatchPresentation {
     }
     private void showResultContent(GameResult result) {
         forEachOnlineParticipant(result.participants(), player -> {
-            String titleKey = result.winner() == GameWinner.RUNNERS
-                    ? "game.result.runners-title" : "game.result.hunters-title";
+            String titleKey = switch (result.winner()) {
+                case RUNNERS -> "game.result.runners-title";
+                case HUNTERS -> "game.result.hunters-title";
+                case DRAW -> "game.result.draw-title";
+            };
             language.title(player, "core:result.title", Title.title(
                     language.component(player, titleKey, Map.of()),
                     net.kyori.adventure.text.Component.empty(), RESULT_TITLE));

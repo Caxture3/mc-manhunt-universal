@@ -99,6 +99,15 @@ final class StructureTargetIndex {
         return Optional.ofNullable(best);
     }
 
+    Optional<com.caxture.manhuntuniversal.api.locating.StructureBounds> bounds(
+            TrackingTargetId target, TrackingPosition selected) {
+        Key key = associatedRegion(target, selected, selected);
+        if (key == null || !(key.identity instanceof Bounds box)
+                || box.maxX <= box.minX || box.maxY <= box.minY || box.maxZ <= box.minZ) return Optional.empty();
+        return Optional.of(new com.caxture.manhuntuniversal.api.locating.StructureBounds(key.world,
+                box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ));
+    }
+
     private Key associatedRegion(TrackingTargetId target, TrackingPosition viewer, TrackingPosition selected) {
         Key best = null;
         double distance = Double.POSITIVE_INFINITY;

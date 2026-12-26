@@ -8,6 +8,11 @@ import java.util.Set;
  * Mutation failures are returned as statuses; reentrant mutation requests return BUSY.
  */
 public interface ManhuntUniversalApi {
+    /** Session-scoped read-only queries and participant history. @since 1.4 */
+    default com.caxture.manhuntuniversal.api.locating.LocatingService locating() {
+        throw new UnsupportedOperationException("Read-only locating unavailable");
+    }
+
     /** Optional since 1.3. Check RECOVERY and the live status separately. */
     default com.caxture.manhuntuniversal.api.recovery.RecoveryRegistry recovery() {
         throw new UnsupportedOperationException("Recovery unavailable");

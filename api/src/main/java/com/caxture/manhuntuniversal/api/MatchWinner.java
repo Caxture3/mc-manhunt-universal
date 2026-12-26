@@ -6,5 +6,6 @@ public enum MatchWinner {
     /** runners. */
     RUNNERS,
     /** hunters. */
-    HUNTERS
+    HUNTERS,
+    DRAW
 }

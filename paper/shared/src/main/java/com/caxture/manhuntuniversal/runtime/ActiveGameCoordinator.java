@@ -27,6 +27,7 @@ import org.bukkit.boss.DragonBattle;
 import org.bukkit.entity.EnderDragon;
 import org.bukkit.entity.Player;
 import org.bukkit.event.player.PlayerTeleportEvent;
+import com.caxture.manhuntuniversal.api.locating.PortalPassage;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.scheduler.BukkitTask;
@@ -226,15 +227,15 @@ public final class ActiveGameCoordinator {
             try {action.run();}catch(RuntimeException|LinkageError error){plugin.getLogger().log(java.util.logging.Level.SEVERE,"Restart suspension cleanup failed",error);}
         }
     }
-    public void resumeRunning(GameSession session,java.util.Map<UUID,java.util.List<com.caxture.manhuntuniversal.tracking.TrackingPosition>> positions,java.util.Map<UUID,String> selections) {
-        extensionHooks.inMutation(()->{resumeRunningInternal(session,positions,selections);return null;});
+    public void resumeRunning(GameSession session,java.util.Map<UUID,java.util.List<com.caxture.manhuntuniversal.tracking.TrackingPosition>> positions,java.util.Map<UUID,String> selections, java.util.Map<UUID,java.util.List<PortalPassage>> passages) {
+        extensionHooks.inMutation(()->{resumeRunningInternal(session,positions,selections,passages);return null;});
     }
-    private void resumeRunningInternal(GameSession session,java.util.Map<UUID,java.util.List<com.caxture.manhuntuniversal.tracking.TrackingPosition>> positions,java.util.Map<UUID,String> selections) {
+    private void resumeRunningInternal(GameSession session,java.util.Map<UUID,java.util.List<com.caxture.manhuntuniversal.tracking.TrackingPosition>> positions,java.util.Map<UUID,String> selections, java.util.Map<UUID,java.util.List<PortalPassage>> passages) {
         requireRunningSession(session);
         server.getOnlinePlayers().forEach(identity::restorePending);
         identity.begin(session);
         hunterWait.start();
-        tracking.resume(session,positions,selections);
+        tracking.resume(session,positions,selections,passages);
         server.getOnlinePlayers().forEach(this::playerJoined);
         session.targetEndWorldId().ifPresent(world->startDragonPresenceProbe(session.id(),world));
         runningEnvironmentChanged.run();
@@ -322,6 +323,7 @@ public final class ActiveGameCoordinator {
         requireRunningSession(session);
         hunterWait.sync();
         var knownPositions=tracking.positionSnapshot();
+        var passages=tracking.passageSnapshot();
         // Revoke every old UI capability, search token and bound compass before issuing new roles.
         tracking.finish(session);
         requireRunningSession(session);
@@ -329,7 +331,7 @@ public final class ActiveGameCoordinator {
         requireRunningSession(session);
         identity.begin(session);
         requireRunningSession(session);
-        tracking.resume(session,knownPositions,java.util.Map.of());
+        tracking.resume(session,knownPositions,java.util.Map.of(),passages);
         requireRunningSession(session);
         presentation.showRolesChanged(session);
         // A newly assigned runner may already be in the End.
@@ -434,8 +436,12 @@ public final class ActiveGameCoordinator {
         // UUID-backed reset and restoration debt intentionally survives the disconnect.
     }
 
-    public void playerTeleported(Player player, org.bukkit.Location from, org.bukkit.Location to) {
-        tracking.playerTeleported(player, from, to);
+    public void portalArrived(Player player, UUID source) {
+        tracking.portalArrived(player, source);
+    }
+
+    public void playerTeleported(Player player, org.bukkit.Location from, org.bukkit.Location to, boolean portal) {
+        tracking.playerTeleported(player, from, to, portal);
     }
 
     public void configurationChanged(BooleanConfigKey key) {

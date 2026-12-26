@@ -36,7 +36,11 @@ final class ResultReportComposer {
     }
 
     private static String winnerKey(GameWinner winner) {
-        return winner == GameWinner.RUNNERS ? "winner.runners" : "winner.hunters";
+        return switch (winner) {
+            case RUNNERS -> "winner.runners";
+            case HUNTERS -> "winner.hunters";
+            case DRAW -> "winner.draw";
+        };
     }
 
     private static String resultReasonKey(GameResultReason reason) {
