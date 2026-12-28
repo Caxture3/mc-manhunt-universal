@@ -9,6 +9,7 @@ import java.io.DataOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
@@ -18,7 +19,11 @@ import java.security.DigestInputStream;
 import java.security.DigestOutputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
 import java.util.HexFormat;
 import java.util.Map;
 import java.util.Set;
@@ -224,11 +229,35 @@ final class RecoveryObjects {
     }
 
     byte[] read(Ref ref) throws IOException {
-        try (VerifiedInput in = open(ref)) {
+        return read(ref,open(ref));
+    }
+
+    private static byte[] read(Ref ref, VerifiedInput stream) throws IOException {
+        try (VerifiedInput in = stream) {
             byte[] data = new byte[ref.length];
             new DataInputStream(new DigestInputStream(in, in.hash)).readFully(data);
             in.check(ref);
             return data;
+        }
+    }
+
+    void readSelected(Map<String,Ref> entries, RecoveryStore.SelectedReader consumer) throws IOException {
+        var groups = new HashMap<String,List<String>>();
+        for (var entry : entries.entrySet()) {
+            Ref ref = entry.getValue();
+            if (ref == null || ref.slice == null) consumer.accept(entry.getKey(), ref == null ? null : read(ref));
+            else groups.computeIfAbsent(ref.slice.pack, k -> new ArrayList<>()).add(entry.getKey());
+        }
+        for (var keys : groups.values()) {
+            Path file = path(entries.get(keys.getFirst()));
+            if (!present(dir,true) || !present(file,false)) throw new IOException("Missing recovery pack");
+            keys.sort(Comparator.comparingInt(key -> entries.get(key).slice.offset));
+            try (FileChannel channel = FileChannel.open(file,NOFOLLOW_LINKS)) {
+                for (String key : keys) {
+                    Ref ref = entries.get(key);
+                    consumer.accept(key, read(ref,openSlice(ref,channel)));
+                }
+            }
         }
     }
 
@@ -250,30 +279,74 @@ final class RecoveryObjects {
         }
     }
 
-    // Verify every referenced stream, opening each pack only once. Keep the read buffer
-    // bounded independently of the total size of the archive.
-    void verifyAll(java.util.Collection<Ref> refs) throws IOException {
-        var grouped = new HashMap<String,java.util.List<Ref>>();
-        byte[] buffer = new byte[BUFFER];
+    // Only the last fully verified manifest. A proof binds the exact storage range AND
+    // expected uncompressed digest/length to the hash of the bytes that passed inflation.
+    // No filesystem timestamps, journal assumptions or persistent trust across restarts.
+    private Map<Ref,byte[]> verified = Map.of();
+    private static final int READ_WINDOW = 4 << 20;
+
+    record Verification(int inflated, int reused, long compressedBytes) {}
+
+    Verification verifyAll(java.util.Collection<Ref> refs) throws IOException {
+        var grouped = new HashMap<String,List<Ref>>();
+        var next = new HashMap<Ref,byte[]>();
+        byte[] scratch = new byte[BUFFER];
         var sink = OutputStream.nullOutputStream();
-        for (Ref ref : new java.util.HashSet<>(refs)) {
-            if (ref.slice == null) copy(ref,sink,open(ref),buffer);
-            else grouped.computeIfAbsent(ref.slice.pack,k -> new java.util.ArrayList<>()).add(ref);
+        int inflated = 0, reused = 0;
+        long compressed = 0;
+        for (Ref ref : new HashSet<>(refs)) {
+            if (ref.slice == null) {
+                copy(ref,sink,open(ref),scratch);
+                inflated++;
+            } else grouped.computeIfAbsent(ref.slice.pack,k -> new ArrayList<>()).add(ref);
         }
+        var sha = digest();
+        byte[] window = new byte[0];
         for (var group : grouped.values()) {
             Path file = path(group.getFirst());
             if (!present(dir,true) || !present(file,false)) throw new IOException("Missing recovery pack");
             try (FileChannel channel = FileChannel.open(file,NOFOLLOW_LINKS)) {
-                group.sort(java.util.Comparator.comparingInt(ref -> ref.slice.offset));
-                for (Ref ref : group) copy(ref,sink,openSlice(ref,channel),buffer);
+                group.sort(Comparator.comparingInt(ref -> ref.slice.offset));
+                long size = channel.size();
+                int base = 0, loaded = 0;
+                for (Ref ref : group) {
+                    Slice slice = ref.slice;
+                    checkRange(ref,size);
+                    if ((long)slice.offset + slice.size > (long)base + loaded) {
+                        base = slice.offset;
+                        loaded = (int)Math.min(size - base, Math.max(READ_WINDOW, slice.size));
+                        if (window.length < loaded) window = new byte[loaded];
+                        var bytes = ByteBuffer.wrap(window,0,loaded);
+                        while (bytes.hasRemaining())
+                            if (channel.read(bytes,(long)base + bytes.position()) <= 0) throw new IOException("Truncated recovery pack");
+                        compressed += loaded;
+                    }
+                    int offset = slice.offset - base;
+                    sha.update(window,offset,slice.size);
+                    byte[] fingerprint = sha.digest();
+                    if (MessageDigest.isEqual(fingerprint,verified.get(ref))) {
+                        reused++;
+                    } else {
+                        copy(ref,sink,new VerifiedInput(new ByteArrayInputStream(window,offset,slice.size)),scratch);
+                        inflated++;
+                    }
+                    next.put(ref,fingerprint);
+                }
             }
         }
+        verified = next;
+        return new Verification(inflated,reused,compressed);
+    }
+
+    private static void checkRange(Ref ref, long size) throws IOException {
+        Slice range = ref.slice;
+        if (range.offset < 0 || range.size <= 0 || range.size > ref.length + 1024 * 1024L
+                || (long)range.offset + range.size > size) throw new IOException("Invalid recovery pack range");
     }
 
     private static VerifiedInput openSlice(Ref ref, FileChannel file) throws IOException {
         Slice range = ref.slice;
-        if (range.offset < 0 || range.size <= 0 || range.size > ref.length + 1024 * 1024L
-                || (long)range.offset + range.size > file.size()) throw new IOException("Invalid recovery pack range");
+        checkRange(ref,file.size());
         var bytes = java.nio.ByteBuffer.allocate(range.size);
         file.position(range.offset);
         while (bytes.hasRemaining()) if (file.read(bytes) <= 0) throw new IOException("Truncated recovery pack");
@@ -315,7 +388,10 @@ final class RecoveryObjects {
     /** Only own files are counted or removed, without following links. */
     void scan(Set<String> keep) throws IOException {
         measuredBytes = -1;
-        if (keep != null) packed.values().removeIf(ref -> !keep.contains(ref.fileName()));
+        if (keep != null) {
+            packed.values().removeIf(ref -> !keep.contains(ref.fileName()));
+            if (!verified.isEmpty()) verified.keySet().removeIf(ref -> !keep.contains(ref.fileName()));
+        }
         if (!present(dir, true)) {
             measuredBytes = 0;
             return;

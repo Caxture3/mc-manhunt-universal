@@ -76,6 +76,10 @@ java -Xmx4G -javaagent:plugins/MHU.jar -jar server.jar nogui
 | `Recovery write, verify and restore players` | 写回、回读校验、还原世界设置和玩家 |
 | `Recovery restored before countdown` | 对局与扩展状态已恢复，累计时间不含可选倒计时 |
 
+1.1.9 在 `Recovery preflight` 和 `Recovery safety` 里增加了三项计数。`inflated` 是本次实际解压验证的独立对象数，`reusedVerified` 是从磁盘重新计算压缩数据摘要后可免去重复解压的对象数，`packBytes` 是校验时从打包文件读入的字节数。第一次访问或重启后预检可能仍需要完整解压。详见[恢复存储说明](recovery-storage.md)。
+
+如果恢复仍然偏慢，保留同一次请求从 `Recovery preflight` 到 `Recovery restored before countdown` 的日志即可。`drain` 高通常需要检查加载区块数和区块票，`difference` 或写回慢时可对照 `changed`。即使玩家只改了几个方块，世界卸载也可能保存大量区块、实体和兴趣点。
+
 ## 覆盖范围与运行限制
 
 - 开启记录后，若没有保留的上一局恢复点，服务会提前在后台读取基线。等到状态显示“基线已就绪”再开局可以缩短首次采集的等待时间。只有正式开局后提交的快照可以恢复。基线准备期间的存档变动由 Agent 记录，同一位置在后台读取期间再次写入时会舍弃冲突的采集并重新准备。

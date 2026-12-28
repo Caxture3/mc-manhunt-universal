@@ -94,6 +94,9 @@ final class RecoveryPlayerFiles {
         Map<Entry, Path> stale = existing();
         for (var item : wanted.entrySet()) {
             Entry entry = item.getKey();
+            Path existing = stale.remove(entry);
+            if (existing != null && Files.size(existing) == item.getValue().length
+                    && Arrays.equals(Files.readAllBytes(existing),item.getValue())) continue;
             Path dir = dirs.get(entry.kind());
             Files.createDirectories(dir);
             Path temp = Files.createTempFile(dir, "mhu-player-", ".tmp");
@@ -103,7 +106,6 @@ final class RecoveryPlayerFiles {
             } finally {
                 Files.deleteIfExists(temp);
             }
-            stale.remove(entry);
         }
         // The transaction owner has already committed the safety snapshot. Remove files created
         // after the selected checkpoint, including .dat_old so vanilla cannot resurrect a later state.

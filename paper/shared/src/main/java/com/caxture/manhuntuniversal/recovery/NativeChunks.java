@@ -180,8 +180,12 @@ final class NativeChunks {
             call(m,"tick");
             call(m,"processTicketUpdates");
             call(m,"processUnloads");
-            for (int i = 0; i < 128 && (boolean)call(source,"pollTask"); i++) { }
-            if (++round > 5) LockSupport.parkNanos(1_000_000);
+            int tasks = 0;
+            while (tasks < 128 && (boolean)call(source,"pollTask")) tasks++;
+            // Paper expires transient tickets by manager ticks. Advance them in short bursts
+            // without sleeping once per ticket tick. Back off if I/O or a persistent ticket stalls.
+            round++;
+            if (tasks == 0 && (round > 320 || round % 16 == 0)) LockSupport.parkNanos(1_000_000);
         }
         flush(handle);
     }

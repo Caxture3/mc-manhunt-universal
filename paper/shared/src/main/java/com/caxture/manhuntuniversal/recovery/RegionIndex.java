@@ -68,6 +68,33 @@ final class RegionIndex {
         }
     }
 
+    @FunctionalInterface
+    interface SlotReader { void accept(Slot slot, byte[] data) throws IOException; }
+
+    // Input can be in journal or hash order. Open each region just once per pass, including
+    // missing ones (a single chunk write also generates probes for entity and POI files).
+    static void readGrouped(Map<UUID,Path> worlds, Collection<Slot> slots, SlotReader reader) throws IOException {
+        var byFile = new LinkedHashMap<Path,List<Slot>>();
+        for (Slot slot : slots) {
+            Path root = worlds.get(slot.world());
+            if (root == null) throw new IOException("Unknown recovery world " + slot.world());
+            byFile.computeIfAbsent(slot.file(root), ignored -> new ArrayList<>()).add(slot);
+        }
+        for (var group : byFile.entrySet()) {
+            Path path = group.getKey();
+            FileChannel channel;
+            try {
+                channel = FileChannel.open(path, StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS);
+            } catch (NoSuchFileException absent) {
+                for (Slot slot : group.getValue()) reader.accept(slot,null);
+                continue;
+            }
+            try (channel) {
+                for (Slot slot : group.getValue()) reader.accept(slot,slot.read(channel,path));
+            }
+        }
+    }
+
     private static final class Batch {
         private final RecoveryStore store;
         private final Map<String,byte[]> items = new LinkedHashMap<>();
@@ -89,7 +116,7 @@ final class RegionIndex {
     }
 
     // Transfer the loaded chunks from the first tick into the private baseline. A failed
-    // commit cannot expose any of these writes. Ordinary deltas keep their loose objects.
+    // commit cannot expose any of these writes. Later chunk deltas are packed during commit.
     static void stageInitialChunks(Map<String,byte[]> changes, RecoveryStore store) throws IOException {
         Batch batch = new Batch(store);
         for (var it = changes.entrySet().iterator(); it.hasNext();) {

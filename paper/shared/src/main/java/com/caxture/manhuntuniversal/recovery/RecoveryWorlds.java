@@ -152,17 +152,18 @@ final class RecoveryWorlds {
                               Optional<Set<Slot>> candidates) throws IOException {
         int[] stats = new int[2];
         store.incrementalSafety(settings,archive -> {
-            for (Slot slot : RegionIndex.list(folders)) {
-                String key = slot.key();
-                if (candidates.isPresent() && !candidates.get().contains(slot) && archive.reuse(key)) {
-                    stats[1]++;
-                    continue;
-                }
-                byte[] data = slot.read(folders.get(slot.world()));
-                if (data == null) throw new IOException("Chunk disappeared during safety capture: " + key);
-                archive.capture(key,data);
-                stats[0]++;
+            var pending = RegionIndex.list(folders);
+            if (candidates.isPresent()) {
+                var dirty = candidates.get();
+                int total = pending.size();
+                pending.removeIf(slot -> !dirty.contains(slot) && archive.reuse(slot.key()));
+                stats[1] = total - pending.size();
             }
+            RegionIndex.readGrouped(folders,pending,(slot,data) -> {
+                if (data == null) throw new IOException("Chunk disappeared during safety capture: " + slot.key());
+                archive.capture(slot.key(),data);
+                stats[0]++;
+            });
         });
         return new SafetyStats(candidates.isPresent(),stats[0],stats[1]);
     }
@@ -184,6 +185,9 @@ final class RecoveryWorlds {
                         .generatorSettings("{\"layers\":[{\"block\":\"minecraft:air\",\"height\":1}],\"biome\":\"minecraft:plains\"}")
                         .generateStructures(false).createWorld());
                 buffer.setAutoSave(false);
+                // Players stay at one location for only the duration of the transaction.
+                buffer.setViewDistance(2);
+                buffer.setSimulationDistance(2);
             }
             for (Player player : List.copyOf(Bukkit.getOnlinePlayers())) {
                 players.clearMenu(player);
@@ -215,14 +219,12 @@ final class RecoveryWorlds {
 
     /** A storage queue can finish even when its worker logged an I/O failure. Read back before reloading. */
     void verifyChunks(Map<Slot,byte[]> delta) throws IOException {
-        for (var entry : delta.entrySet()) {
-            Slot slot = entry.getKey();
-            byte[] actual = slot.read(folders.get(slot.world()));
-            byte[] expected = entry.getValue();
+        RegionIndex.readGrouped(folders,delta.keySet(),(slot,actual) -> {
+            byte[] expected = delta.get(slot);
             // Compound key order may differ after native NBT serialization.
             if (!Arrays.equals(expected,actual) && !Objects.equals(chunks.decode(expected),chunks.decode(actual)))
                 throw new IOException("Recovery write verification failed for " + slot.key());
-        }
+        });
     }
 
     void restoreSettings(Map<String,byte[]> meta) {
@@ -249,41 +251,32 @@ final class RecoveryWorlds {
         var reader = store.reader(undo);
         var keys = reader.keys();
         var values = new HashMap<Slot,byte[]>();
-        long bytes = 0;
         // Unload may generate more save requests. Compare these too, including post-restore
         // extension writes when undoing a failed attempt.
         var dirty = new HashSet<>(store.changedSinceSafety());
         var late = chunks.takeWrites(levels,false);
+        Set<Slot> compare;
         if (!undo && late.isPresent()) {
-            for (Slot slot : late.get()) {
-                String key = slot.key();
-                if (!dirty.contains(key) && !reader.matches(key,slot.read(folders.get(slot.world()))))
-                    dirty.add(key);
-            }
+            compare = late.get();
         } else {
             // Failed restores can include arbitrary extension writes. Always inspect the
             // entire disk on undo or when the write journal cannot prove coverage.
             var remaining = new HashSet<>(keys);
-            for (Slot slot : RegionIndex.list(folders)) {
-                String key = slot.key();
-                remaining.remove(key);
-                if (!dirty.contains(key) && !reader.matches(key,slot.read(folders.get(slot.world()))))
-                    dirty.add(key);
-            }
+            compare = RegionIndex.list(folders);
+            for (Slot slot : compare) remaining.remove(slot.key());
             dirty.addAll(remaining);
         }
-        for (String key : dirty) {
-            if (!key.startsWith("chunks/")) continue;
+        compare.removeIf(slot -> dirty.contains(slot.key()));
+        RegionIndex.readGrouped(folders,compare,(slot,data) -> {
+            if (!reader.matches(slot.key(),data)) dirty.add(slot.key());
+        });
+        long limit = Math.min(512L << 20,Runtime.getRuntime().maxMemory()/4);
+        long bytes = reader.readChunks(dirty,limit,(key,data) -> {
             Slot slot = Slot.parse(key);
             if (!folders.containsKey(slot.world())) throw new IOException("Unknown dimension");
-            byte[] data = keys.contains(key) ? reader.load(key) : null;
-            if (data != null) {
-                chunks.decode(data);
-                bytes += data.length;
-                if (bytes > Math.min(512L << 20,Runtime.getRuntime().maxMemory()/4)) throw new IOException("Recovery delta too large");
-            }
+            if (data != null) chunks.decode(data);
             values.put(slot,data);
-        }
+        });
         if (!undo) {
             for (Path path : folders.values()) {
                 if (java.nio.file.Files.getFileStore(path).getUsableSpace() < bytes + (64L << 20))

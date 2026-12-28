@@ -77,6 +77,23 @@ class RegionIndexTest {
         assertArrayEquals(new byte[]{4},store.load("core"));
     }
 
+    @Test void groupedReadsKeepSlotIdentityAcrossHolesDimensionsAndMissingFiles() throws Exception {
+        var first = new Slot(world,"region",0,0);
+        var other = new Slot(UUID.randomUUID(),"region",0,0);
+        var hole = new Slot(world,"region",1,0);
+        var missing = new Slot(world,"entities",0,0);
+        write(first,2,encode(2,EMPTY_COMPOUND));
+        var data = new java.util.HashMap<Slot,byte[]>();
+        var slots = List.of(hole,missing,other,first);
+        var worlds = Map.of(world,root,other.world(),root.resolve("other"));
+        RegionIndex.readGrouped(worlds,slots,data::put);
+        assertEquals(Set.copyOf(slots),data.keySet());
+        assertArrayEquals(EMPTY_COMPOUND,data.get(first));
+        for (var slot : List.of(hole,other,missing)) assertNull(data.get(slot));
+        write(first,2,new byte[]{1,2});
+        assertThrows(IOException.class, () -> RegionIndex.readGrouped(worlds,slots,data::put));
+    }
+
     @Test void journalAndFullScanProduceIdenticalSafetyManifestsIncludingAddsAndDeletes() throws Exception {
         var unchanged = new Slot(world,"region",0,0);
         var edited = new Slot(world,"entities",0,0);

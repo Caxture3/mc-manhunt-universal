@@ -39,6 +39,7 @@ public final class RecoveryStore {
     private final Path catalog;
     private final RecoveryObjects objects;
     private Ref cachedRef;
+    private RecoveryObjects.Verification verification = new RecoveryObjects.Verification(0,0,0);
     private Map<String, Ref> cachedEntries;
     private Map<String, Ref> staged;
     private int evictionsUntilSweep;
@@ -153,15 +154,36 @@ public final class RecoveryStore {
         if (count > RecoveryIndex.MAX_KEYS) throw new IOException("Too many recovery entries");
         Map<String, Ref> additions = new HashMap<>();
         try {
+            // A long match can generate more terrain than its starting baseline. Keep those
+            // updates packable too, grouping nearby keys and bounding partially live packs.
+            var chunks = new TreeMap<String,byte[]>();
             for (var entry : changed.entrySet()) {
-                additions.put(entry.getKey(), writer.write(entry.getValue()));
+                if (entry.getKey().startsWith("chunks/") && entry.getValue() instanceof byte[] data
+                        && data.length <= (32 << 20)) chunks.put(entry.getKey(),data);
+                else additions.put(entry.getKey(), writer.write(entry.getValue()));
             }
+            if (!chunks.isEmpty()) writeChunkDelta(chunks,additions);
         } catch (IOException failure) {
             collect();
             throw failure;
         }
         deleted.forEach(entries::remove);
         entries.putAll(additions);
+    }
+
+    private void writeChunkDelta(Map<String,byte[]> chunks, Map<String,Ref> additions) throws IOException {
+        var batch = new java.util.LinkedHashMap<String,byte[]>();
+        long bytes = 0;
+        for (var entry : chunks.entrySet()) {
+            batch.put(entry.getKey(),entry.getValue());
+            bytes += entry.getValue().length;
+            if (batch.size() >= 32 || bytes >= (2 << 20)) {
+                additions.putAll(objects.pack(batch));
+                batch.clear();
+                bytes = 0;
+            }
+        }
+        if (!batch.isEmpty()) additions.putAll(objects.pack(batch));
     }
 
     /** Pin the latest complete capture strictly before the cutoff, including the 15 s lower bound. */
@@ -193,6 +215,9 @@ public final class RecoveryStore {
         return Optional.of(new Point(current.match(), current.history().getFirst().at()));
     }
 
+    @FunctionalInterface
+    public interface SelectedReader { void accept(String key, byte[] data) throws IOException; }
+
     /** One immutable manifest per transaction pass. Avoid reopening the catalog for every chunk. */
     public final class Reader {
         private final Map<String,Ref> entries;
@@ -203,6 +228,21 @@ public final class RecoveryStore {
             if (ref == null) throw new IOException("Missing recovery entry " + key);
             return objects.read(ref);
         }
+        /** A missing key in this manifest is a deletion. Bound the total before decoding any objects. */
+        public long readChunks(Set<String> changes, long limit, SelectedReader consumer) throws IOException {
+            var selected = new HashMap<String,Ref>();
+            long bytes = 0;
+            for (String key : changes) {
+                if (!key.startsWith("chunks/")) continue;
+                Ref ref = entries.get(key);
+                if (ref != null) bytes += ref.length();
+                if (bytes > limit) throw new IOException("Recovery delta too large");
+                selected.put(key,ref);
+            }
+            objects.readSelected(selected,consumer);
+            return bytes;
+        }
+
         public boolean matches(String key, byte[] bytes) {
             Ref ref = entries.get(key);
             if (bytes == null) return ref == null;
@@ -311,7 +351,18 @@ public final class RecoveryStore {
         return objects.bytes() + (RecoveryObjects.present(catalog, false) ? Files.size(catalog) : 0);
     }
 
-    public void verify() throws IOException { verify(index(false)); }
+    public String verificationStats() {
+        return "inflated=" + verification.inflated() + " reusedVerified=" + verification.reused()
+                + " packBytes=" + verification.compressedBytes();
+    }
+
+    public Reader verifiedReader() throws IOException {
+        var reader = reader(false);
+        verification = objects.verifyAll(reader.entries.values());
+        return reader;
+    }
+
+    public void verify() throws IOException { verifiedReader(); }
     public void verifySafety() throws IOException { verify(index(true)); }
 
     public Map<String, byte[]> load() throws IOException { return all(index(false)); }
@@ -386,7 +437,7 @@ public final class RecoveryStore {
     }
 
     private void verify(Ref index) throws IOException {
-        objects.verifyAll(readIndex(index).values());
+        verification = objects.verifyAll(readIndex(index).values());
     }
 
     private Map<String, byte[]> all(Ref index) throws IOException {

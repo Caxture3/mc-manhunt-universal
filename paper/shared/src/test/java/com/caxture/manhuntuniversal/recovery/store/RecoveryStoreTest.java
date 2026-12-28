@@ -27,6 +27,81 @@ class RecoveryStoreTest {
 
     private RecoveryStore open() { return new RecoveryStore(dir); }
 
+    @Test void ordinaryTerrainDeltasReuseVerificationAndRemainReadableAfterRestart() throws Exception {
+        var store = open();
+        store.begin(match);
+        Map<String,byte[]> changes = new LinkedHashMap<>();
+        for (int i = 0; i < 65; i++) changes.put("chunks/" + i,new byte[]{10,(byte)i});
+        store.commit(match,T,changes,Set.of());
+        store.commit(match,T.plusSeconds(1),Map.of("chunks/0",new byte[]{10,90}),Set.of("chunks/64"));
+        store.finish(match,T.plusSeconds(2));
+        store.verify();
+        assertTrue(store.verificationStats().contains("reusedVerified=64 "));
+        var reopened = open();
+        reopened.verify();
+        assertEquals(64,reopened.keys().size());
+        assertArrayEquals(new byte[]{10,90},reopened.load("chunks/0"));
+        assertArrayEquals(new byte[]{10,63},reopened.load("chunks/63"));
+        assertFalse(reopened.keys().contains("chunks/64"));
+    }
+
+    @Test void selectedChunksEnforceDeltaLimitBeforeDeliveryAndKeepTombstones() throws Exception {
+        var store = open();
+        store.resetStage();
+        store.stageChunks(Map.of("chunks/a",new byte[]{10,1},"chunks/b",new byte[]{10,2}));
+        store.beginPrepared(match);
+        store.commit(match,T,Map.of("core",new byte[]{9},"chunks/c",new byte[]{10}),Set.of());
+        store.finish(match,T.plusSeconds(1));
+        var reader = store.verifiedReader();
+        var dirty = Set.of("chunks/a","chunks/b","chunks/c","chunks/deleted","core");
+        var actual = new LinkedHashMap<String,byte[]>();
+        assertThrows(IOException.class, () -> reader.readChunks(dirty,4,actual::put));
+        assertTrue(actual.isEmpty());
+        assertEquals(5,reader.readChunks(dirty,5,actual::put));
+        assertEquals(Set.of("chunks/a","chunks/b","chunks/c","chunks/deleted"),actual.keySet());
+        assertNull(actual.get("chunks/deleted"));
+        for (String key : Set.of("chunks/a","chunks/b","chunks/c")) assertArrayEquals(store.load(key),actual.get(key));
+    }
+
+    @Test void verifiedSlicesRequireIdenticalCompressedBytesAndExactExpectedRef() throws Exception {
+        var objects = new RecoveryObjects(dir);
+        var packed = objects.pack(Map.of("a", new byte[]{10,1}, "b", new byte[]{10,2}));
+        var a = packed.get("a");
+        var b = packed.get("b");
+        assertEquals(2,objects.verifyAll(packed.values()).inflated());
+        assertEquals(2,objects.verifyAll(packed.values()).reused());
+        var forged = new RecoveryObjects.Ref(b.hash(), a.length(), a.slice());
+        assertThrows(IOException.class, () -> objects.verifyAll(Set.of(forged)));
+        Path file = dir.resolve("objects").resolve(a.fileName());
+        var stamp = Files.getLastModifiedTime(file);
+        byte[] bytes = Files.readAllBytes(file);
+        bytes[a.slice().offset()] ^= 1;
+        Files.write(file,bytes);
+        Files.setLastModifiedTime(file,stamp);
+        assertThrows(IOException.class, () -> objects.verifyAll(packed.values()));
+        assertEquals(1,objects.verifyAll(Set.of(b)).reused());
+        assertEquals(1,new RecoveryObjects(dir).verifyAll(Set.of(b)).inflated());
+    }
+
+    @Test void safetyChecksSharedBytesAgainAndDoesNotPinDamagedData() throws Exception {
+        var store = open();
+        store.resetStage();
+        store.stageChunks(Map.of("a",new byte[]{10,1}));
+        store.beginPrepared(match);
+        store.commit(match,T,Map.of(),Set.of());
+        store.finish(match,T.plusSeconds(1));
+        store.verifiedReader();
+        try (var packs = Files.newDirectoryStream(dir.resolve("objects"),"*.pack")) {
+            var file = packs.iterator().next();
+            var bytes = Files.readAllBytes(file);
+            bytes[0] ^= 1;
+            Files.write(file,bytes);
+        }
+        assertThrows(IOException.class, () -> store.incrementalSafety(Map.of(), safety -> assertTrue(safety.reuse("a"))));
+        assertFalse(open().interrupted());
+        assertThrows(IOException.class,store::verify);
+    }
+
     @Test void packedBaselineSurvivesRestartDeltaSafetyAndGarbageCollection() throws Exception {
         var store = open();
         store.resetStage();

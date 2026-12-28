@@ -443,9 +443,8 @@ public final class RecoveryCoordinator implements Listener, AutoCloseable {
             async(() -> {
                 if (!point.equals(store.available().orElseThrow()) || store.interrupted())
                     throw new IOException("Unexpected recovery index");
-                store.verify();
                 Map<String,byte[]> data = new HashMap<>();
-                var reader = store.reader(false);
+                var reader = store.verifiedReader();
                 for (String key : reader.keys()) {
                     if (key.startsWith("chunks/")) RegionIndex.Slot.parse(key);
                     else data.put(key,reader.load(key));
@@ -456,7 +455,7 @@ public final class RecoveryCoordinator implements Listener, AutoCloseable {
 
         void prepare(Map<String,byte[]> data) throws Exception {
             if (games.activeSession().isPresent()) throw new IllegalStateException("Match active");
-            timing("preflight");
+            timing("preflight " + store.verificationStats());
             target = data;
             saved = RecoveryCheckpoint.read(target.get("core"),point.match(),point.at());
             view.validate(target);
@@ -475,7 +474,8 @@ public final class RecoveryCoordinator implements Listener, AutoCloseable {
             settled = null;
             async(() -> view.safety(store,backup,previous,point), stats -> {
                 safety = true;
-                timing("safety incremental=" + stats.incremental() + " read=" + stats.scanned() + " reused=" + stats.reused());
+                timing("safety incremental=" + stats.incremental() + " read=" + stats.scanned() + " reused=" + stats.reused()
+                        + " " + store.verificationStats());
                 staged = true;
                 runtime.stageRecovery(saved,id);
                 changed = true;

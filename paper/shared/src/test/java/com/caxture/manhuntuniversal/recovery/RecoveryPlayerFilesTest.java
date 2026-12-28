@@ -46,6 +46,23 @@ class RecoveryPlayerFilesTest {
     }
 
     @Test
+    void unchangedOfflineFileIsNotReplacedButSameLengthEditsAreRolledBack() throws IOException {
+        Path data = Files.createDirectory(root.resolve("data"));
+        Path original = Files.write(data.resolve(UUID.randomUUID() + ".dat"),new byte[]{10,1});
+        var stamp = Files.setLastModifiedTime(original,java.nio.file.attribute.FileTime.fromMillis(1234567890000L));
+        var before = Files.getLastModifiedTime(stamp);
+        var files = new RecoveryPlayerFiles(data,root.resolve("advancements"),root.resolve("stats"));
+        Map<String,byte[]> snapshot = new HashMap<>();
+        files.readInto(snapshot);
+        files.replace(snapshot);
+        assertEquals(before,Files.getLastModifiedTime(original));
+        Files.write(original,new byte[]{10,2});
+        Files.setLastModifiedTime(original,before);
+        files.replace(snapshot);
+        assertArrayEquals(new byte[]{10,1},Files.readAllBytes(original));
+    }
+
+    @Test
     void malformedOrMissingBaselineCannotTouchExistingFiles() throws IOException {
         Path data = Files.createDirectory(root.resolve("data"));
         Path original = Files.writeString(data.resolve(UUID.randomUUID() + ".dat"), "original");
