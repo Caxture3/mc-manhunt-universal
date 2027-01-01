@@ -4,6 +4,7 @@ import java.util.Arrays;
 import java.util.Optional;
 
 public enum BooleanConfigKey {
+    FIX_SPEAR_BUGS("fix-spear-bugs", true),
     ENABLE_RECOVER("enable-recover", false),
     FORCE_RANDOM_ROLES("force-random-roles", false),
     HIDE_ROLE_ASSIGNMENTS("hide-role-assignments", false),

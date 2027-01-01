@@ -15,6 +15,18 @@ public final class RecoveryAgent implements ClassFileTransformer {
     private static final Set<String> bound = ConcurrentHashMap.newKeySet();
     private static String version;
     private static volatile boolean installed;
+    private static Instrumentation instrumentationHandle;
+    private static boolean spearsInstalled;
+
+    public static synchronized void installSpears(String game, String product, ClassLoader server) throws Exception {
+        if (!installed || !game.equals(version) || !product.equals(RecoveryAgent.class.getPackage().getImplementationVersion()))
+            throw new IllegalStateException("Incompatible embedded agent");
+        if (!spearsInstalled) {
+            var transformer = new SpearTransformer(game);
+            transformer.install(instrumentationHandle,server);
+            spearsInstalled = true;
+        }
+    }
 
     public static void premain(String args, Instrumentation instrumentation) throws Exception {
         install(instrumentation, false);
@@ -32,13 +44,16 @@ public final class RecoveryAgent implements ClassFileTransformer {
         try (JarFile jar = new JarFile(new java.io.File(location.toURI()))) {
             version = jar.getManifest().getMainAttributes().getValue("Minecraft-Version");
         }
-        // Paperclip isolates the game from the system loader. Export only the small JDK-only hook.
+        // Paperclip isolates the game from the system loader. Export only the JDK-only hooks.
         var file = java.nio.file.Files.createTempFile("mhu-journal-", ".jar");
         file.toFile().deleteOnExit();
-        try (var out = new java.util.jar.JarOutputStream(java.nio.file.Files.newOutputStream(file));
-             var bytes = RecoveryAgent.class.getResourceAsStream("/" + OWNER + ".class")) {
-            out.putNextEntry(new java.util.jar.JarEntry(OWNER + ".class"));
-            Objects.requireNonNull(bytes).transferTo(out);
+        try (var out = new java.util.jar.JarOutputStream(java.nio.file.Files.newOutputStream(file))) {
+            for (String hook : List.of(OWNER,SpearTransformer.HOOK)) {
+                try (var bytes = RecoveryAgent.class.getResourceAsStream("/" + hook + ".class")) {
+                    out.putNextEntry(new java.util.jar.JarEntry(hook + ".class"));
+                    Objects.requireNonNull(bytes).transferTo(out);
+                }
+            }
         }
         instrumentation.appendToBootstrapClassLoaderSearch(new JarFile(file.toFile()));
         var transformer = new RecoveryAgent();
@@ -55,6 +70,7 @@ public final class RecoveryAgent implements ClassFileTransformer {
                 }
                 if (!loaded.isEmpty()) instrumentation.retransformClasses(loaded.toArray(Class<?>[]::new));
             }
+            instrumentationHandle = instrumentation;
             installed = true;
         } finally {
             if (!installed) instrumentation.removeTransformer(transformer);

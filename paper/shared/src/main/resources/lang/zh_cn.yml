@@ -154,6 +154,7 @@ config:
     adjust-piglin-bartering: "提高猪灵交易爆率"
     ender-dragon-health-percent: "末影龙血量（%）"
     optimize-dragon-perching: "末影龙栖息优化"
+    fix-spear-bugs: "长矛 Bug 修复"
     ender-pearl-damage: "末影珍珠落地伤害（1 = 半颗心）"
     disable-piglin-brutes: "禁用猪灵蛮兵"
     blaze-rod-looting-level: "烈焰棒抢夺等级（0~5）"

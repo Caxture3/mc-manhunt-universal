@@ -33,6 +33,8 @@ hunter-end-restriction-enabled: false
 ender-dragon-health-percent: 100
 optimize-dragon-perching: false
 ender-pearl-damage: 4.0
+# Global spear hit detection, charge cooldown and PvP knockback fixes.
+fix-spear-bugs: true
 tracking-retarget-distance-blocks: 512
 tracking-retarget-cooldown-seconds: 30
 tracking-search-radius-blocks: 4096

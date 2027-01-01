@@ -1,7 +1,13 @@
 plugins { java }
 java { toolchain.languageVersion.set(JavaLanguageVersion.of(25)) }
 sourceSets.main { java.srcDir(rootProject.file("agent/shared/src/main/java")) }
-dependencies { implementation(libs.asm) }
+sourceSets.test { java.srcDir(rootProject.file("agent/shared/src/test/java")) }
+dependencies {
+    implementation(libs.asm)
+    testImplementation(libs.junit)
+    testRuntimeOnly(libs.junit.platform.launcher)
+}
+tasks.test { useJUnitPlatform() }
 tasks.jar {
     archiveBaseName.set("manhunt-universal-recovery-agent-mc26.3")
     manifest.attributes("Premain-Class" to "com.caxture.manhuntuniversal.agent.RecoveryAgent",

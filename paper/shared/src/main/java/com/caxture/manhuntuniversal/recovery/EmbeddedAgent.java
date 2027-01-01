@@ -12,6 +12,8 @@ public final class EmbeddedAgent {
     private static final String ENTRY = "META-INF/mhu/recovery-agent.jar";
     private static final String AGENT = "com.caxture.manhuntuniversal.agent.RecoveryAgent";
 
+    private static volatile boolean attaching;
+
     private EmbeddedAgent() {}
 
     public static void premain(String args, Instrumentation instrumentation) {
@@ -26,6 +28,11 @@ public final class EmbeddedAgent {
     }
 
     static boolean present() {
+        // The agent class is visible before agentmain has finished binding both recovery hooks.
+        return !attaching && loaded();
+    }
+
+    private static boolean loaded() {
         try {
             Class.forName(AGENT, false, ClassLoader.getSystemClassLoader());
             return true;
@@ -49,9 +56,15 @@ public final class EmbeddedAgent {
         }
     }
 
-    /** Run on the recovery worker. Never wait for another JVM on the server tick thread. */
-    static void attach() throws Exception {
-        if (present()) return;
+    /** Serialize the two optional users on their workers. Never block a server tick on attachment. */
+    static synchronized void attach() throws Exception {
+        if (loaded()) return;
+        attaching = true;
+        try { loadAgent(); }
+        finally { attaching = false; }
+    }
+
+    private static void loadAgent() throws Exception {
         Path bin = Path.of(System.getProperty("java.home"), "bin");
         Path java = bin.resolve(System.getProperty("os.name").startsWith("Windows") ? "java.exe" : "java");
         var child = new ProcessBuilder(java.toString(), "--add-modules", "jdk.attach", "-jar",
@@ -59,7 +72,7 @@ public final class EmbeddedAgent {
                 .redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.INHERIT).start();
         try {
             if (!child.waitFor(10, TimeUnit.SECONDS)) throw new IOException("Recovery Agent attach timed out");
-            if (child.exitValue() != 0 || !present()) throw new IOException("Recovery Agent attach failed");
+            if (child.exitValue() != 0 || !loaded()) throw new IOException("Recovery Agent attach failed");
         } finally {
             if (child.isAlive()) child.destroyForcibly();
         }

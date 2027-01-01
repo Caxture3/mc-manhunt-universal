@@ -154,6 +154,7 @@ config:
     adjust-piglin-bartering: "Adjusted piglin bartering"
     ender-dragon-health-percent: "Ender dragon health (%)"
     optimize-dragon-perching: "Optimize dragon perching"
+    fix-spear-bugs: "Fix spear bugs"
     ender-pearl-damage: "Ender pearl landing damage (1 = half a heart)"
     disable-piglin-brutes: "Disable piglin brutes"
     blaze-rod-looting-level: "Blaze rod Looting level (0–5)"

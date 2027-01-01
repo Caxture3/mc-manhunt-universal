@@ -8,7 +8,7 @@
 
 移动目标追踪时的指南针拿出动画修复由配套 Fabric 模组提供，需要更新客户端 `mods/` 中对应 Minecraft 版本的模组 JAR。
 
-对局恢复默认关闭。需要时执行 `/mhu config enable-recover true`，插件会自动加载内置的 Recovery Agent。普通安装无需额外 JAR 或启动参数。受限环境和旧版升级见[对局恢复指南](docs/recovery.md)。
+对局恢复默认关闭。需要时执行 `/mhu config enable-recover true`。恢复和长矛修复共用自动加载的内置 Java Agent，启用长矛修复不会开启快照记录。普通安装无需额外 JAR 或启动参数。受限环境和旧版升级见[对局恢复指南](docs/recovery.md)。
 
 ## 命令与配置
 
@@ -66,6 +66,8 @@
 `prevent-nether-portal-destruction` 默认为 `false`，开启后仅在正式游戏期间保护下界传送门的门体和必要门框，包含创造模式与 OP。通过 `/mhu config prevent-nether-portal-destruction true` 或点击配置项开启；详见[下界传送门保护说明](docs/nether-portal-protection.md)。
 
 `nether-coordinate-scale` 默认为 `8`，接受不小于1的整数，全程修改所有玩家与实体的下界门坐标对应倍率。例如 `/mhu config nether-coordinate-scale 4`，成功保存后立即生效，指南针跨维度投影同步更新。详见[下界坐标倍率](docs/nether-coordinate-scale.md)。
+
+**长矛 Bug 修复**位于「世界与规则」分组。`fix-spear-bugs` 默认开启，空闲、倒计时和正式游戏均生效。可用 `/mhu config fix-spear-bugs false` 关闭。详见[长矛命中、蓄力与击退修复](docs/spear-fixes.md)。
 
 下列配置仅在正式游戏期间生效，可通过配置列表或命令即时调整。
 
@@ -135,7 +137,7 @@ common/                 纯 Java 公共逻辑预留区（Java 21）
 protocol/               有界的客户端协议与编解码（Java 21）
 api/                    公共扩展接口与不可变数据（Java 21）
 api-paper/              Paper 服务入口和事件 SDK（Java 21）
-agent/                  可选的 Paper 对局恢复 Java Agent，按游戏版本构建
+agent/                  Paper 内置 Java Agent，提供对局恢复和长矛修复，按游戏版本构建
 paper/
   shared/src/main/      两版本共享的服务端逻辑、入口、资源
   shared/src/test/      服务端逻辑的针对性检查
@@ -156,12 +158,12 @@ docs/                   使用说明、设计与验证记录
 
 构建后在各版本模块的 `build/libs/` 中取得部署 JAR。
 
-| 模块 | 部署产物（当前版本 1.1.10） |
+| 模块 | 部署产物（当前版本 1.1.11） |
 | --- | --- |
-| Paper 1.21.11 | `paper/1.21.11/build/libs/manhunt-universal-paper-mc1.21.11-1.1.10.jar` |
-| Paper 26.3 | `paper/26.3/build/libs/manhunt-universal-paper-mc26.3-1.1.10.jar` |
-| Fabric 1.21.11 | `fabric/1.21.11/build/libs/manhunt-universal-fabric-mc1.21.11-1.1.10.jar` |
-| Fabric 26.3 | `fabric/26.3/build/libs/manhunt-universal-fabric-mc26.3-1.1.10.jar` |
+| Paper 1.21.11 | `paper/1.21.11/build/libs/manhunt-universal-paper-mc1.21.11-1.1.11.jar` |
+| Paper 26.3 | `paper/26.3/build/libs/manhunt-universal-paper-mc26.3-1.1.11.jar` |
+| Fabric 1.21.11 | `fabric/1.21.11/build/libs/manhunt-universal-fabric-mc1.21.11-1.1.11.jar` |
+| Fabric 26.3 | `fabric/26.3/build/libs/manhunt-universal-fabric-mc26.3-1.1.11.jar` |
 
 Paper JAR 放到对应版本服务器的 `plugins/`；Fabric JAR 放到对应版本客户端的 `mods/`，并安装 Fabric Loader 和对应版本 Fabric API。不要安装 `-sources.jar` 或 `-dev.jar`，也不需要单独安装 `common`、`protocol` JAR。
 

@@ -15,7 +15,7 @@
 
 1. 停服，将对应版本的 [Paper 插件](../README.md#构建产物)放进 `plugins/`。自 1.1.1 起，恢复 Agent 已打包在插件内。**从 1.1.0 升级时先移除指向旧独立 Agent 的启动参数**，避免 JVM 提前加载旧版本。旧 Agent JAR 可以移出部署目录。
 2. 用原启动命令启动服务器。推荐使用完整 JDK。执行 `/mhu config enable-recover true`，或在停服时将 `plugins/ManhuntUniversal/config.yml` 中的 `enable-recover` 设为 `true`。
-3. 用 `/mhu status` 查看准备进度。开启记录或启动时发现仍有可用恢复点，插件会在后台将内置 Agent 写到 Java 临时目录，短暂启动同一 JDK 的辅助进程，通过 [Attach API](https://docs.oracle.com/en/java/javase/25/docs/api/jdk.attach/com/sun/tools/attach/VirtualMachine.html) 加载到本服，检查两个底层接口。未开启记录且无恢复点时不触发自动加载。关闭记录后停止采集，已加载的 Agent 随 JVM 退出。
+3. 用 `/mhu status` 查看准备进度。开启记录、启动时发现仍有可用恢复点或启用[长矛修复](spear-fixes.md)时，插件会在后台将内置 Agent 写到 Java 临时目录，短暂启动同一 JDK 的辅助进程，通过 [Attach API](https://docs.oracle.com/en/java/javase/25/docs/api/jdk.attach/com/sun/tools/attach/VirtualMachine.html) 加载到本服，检查两个底层接口。长矛修复默认开启，单独启用时不开始恢复记录。关闭这两项且无恢复点时不触发自动加载。关闭记录后停止采集，已加载的 Agent 随 JVM 退出。
 4. 如有扩展，请确认每个有效注册都已按 [SDK 1.3.0 恢复约定](extension-api-1.3.md)提供数据或声明无状态。未声明的扩展会阻止采集。恢复前保持相同的扩展和数据格式。扩展自己的数据库、外部服务和其他插件的改动需要另行处理。
 
 恢复由服务端执行。配套 Fabric 模组可在冻结时锁定客户端视角，原版客户端仍受服务端移动和交互限制。

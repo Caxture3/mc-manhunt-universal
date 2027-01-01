@@ -47,6 +47,7 @@ import java.util.Random;
 public final class ManhuntUniversalPlugin extends JavaPlugin {
     private ActiveGameCoordinator activeGame;
     private EndCombatListener endCombat;
+    private com.caxture.manhuntuniversal.recovery.SpearFixes spearFixes;
     private com.caxture.manhuntuniversal.recovery.RecoveryCoordinator recovery;
     private PaperTrackingClientPublisher clientPublisher;
     private IdentityDisplayService identity;
@@ -158,8 +159,10 @@ public final class ManhuntUniversalPlugin extends JavaPlugin {
         if (!recovery.quarantined()) persistence.initialize();
         endCombat.reconcile();
         handler.recovery(recovery);
+        spearFixes = new com.caxture.manhuntuniversal.recovery.SpearFixes(this,configuration);
         configuration.onBooleanChanged(key -> {
             activeGame.configurationChanged(key);
+            if (key == BooleanConfigKey.FIX_SPEAR_BUGS) spearFixes.refresh();
             if (key == BooleanConfigKey.ENABLE_RECOVER) recovery.configurationChanged();
         });
         // ServiceRegisterEvent is synchronous: publish only after the saved model is installed.
@@ -170,6 +173,7 @@ public final class ManhuntUniversalPlugin extends JavaPlugin {
     @Override
     public void onDisable() {
         try {
+            if (spearFixes != null) spearFixes.close();
             if (endCombat != null) endCombat.close();
             if (recovery != null) recovery.close();
             if (persistence != null) persistence.suspend();

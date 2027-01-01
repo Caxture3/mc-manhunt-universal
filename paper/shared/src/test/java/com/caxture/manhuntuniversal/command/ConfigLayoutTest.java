@@ -105,6 +105,17 @@ class ConfigLayoutTest {
         assertTrue(LegacyComponentSerializer.legacySection().serialize(line("开局重置玩家")).contains("§atrue"));
     }
 
+    @Test void spearFixIsGlobalEnabledByDefaultAndCanBeSwitchedOff() {
+        String key = "fix-spear-bugs";
+        var value = registry.find(key).orElseThrow();
+        assertEquals(ConfigTiming.IMMEDIATE,value.timing());
+        assertEquals(true,value.effectiveValue());
+        assertTrue(value.booleanValue());
+        assertTrue(run(Locale.SIMPLIFIED_CHINESE,"config").contains("长矛 Bug 修复"));
+        run(null,"config",key,"false");
+        assertEquals(false,registry.find(key).orElseThrow().effectiveValue());
+    }
+
     @Test void endCombatSettingsAreGroupedEditableAndRunningOnly() {
         var group = ConfigLayout.sections(registry.list().stream().map(ConfigSnapshot::key).toList())
                 .stream().filter(g -> g.id().equals("world")).findFirst().orElseThrow();
