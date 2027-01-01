@@ -19,7 +19,9 @@ class FeaturePolicyTest {
         return new FeatureContext(id, "environment", Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Map.of());
     }
     @Test void everyCoreFeatureCanBeSuppressedIndependentlyAndRestored() {
-        assertEquals(9, registry.list().size());
+        assertEquals(12, registry.list().size());
+        assertTrue(registry.list().containsAll(Set.of(CoreFeatureIds.ENDER_DRAGON_HEALTH,
+                CoreFeatureIds.DRAGON_PERCHING, CoreFeatureIds.ENDER_PEARL_DAMAGE)));
         for (String id : registry.list()) {
             var handle = registry.policy(owner, id, 5, context -> FeatureDecision.SKIP_CORE).value().orElseThrow();
             assertFalse(registry.allows(environment(id)));

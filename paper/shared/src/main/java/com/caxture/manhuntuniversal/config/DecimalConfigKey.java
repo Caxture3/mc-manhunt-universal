@@ -6,7 +6,8 @@ import java.util.Arrays;
 import java.util.Optional;
 
 public enum DecimalConfigKey {
-    TRACKING_DISTANCE_REFRESH_SECONDS("tracking-distance-refresh-seconds", 1.0, 0.1, 60.0);
+    TRACKING_DISTANCE_REFRESH_SECONDS("tracking-distance-refresh-seconds", 1.0, 0.1, 60.0),
+    ENDER_PEARL_DAMAGE("ender-pearl-damage", 4.0, 0.0, 1024.0);
 
     private final String configKey;
     private final double defaultValue;

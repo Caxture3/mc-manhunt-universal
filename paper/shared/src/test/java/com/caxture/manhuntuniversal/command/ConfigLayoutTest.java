@@ -105,6 +105,36 @@ class ConfigLayoutTest {
         assertTrue(LegacyComponentSerializer.legacySection().serialize(line("开局重置玩家")).contains("§atrue"));
     }
 
+    @Test void endCombatSettingsAreGroupedEditableAndRunningOnly() {
+        var group = ConfigLayout.sections(registry.list().stream().map(ConfigSnapshot::key).toList())
+                .stream().filter(g -> g.id().equals("world")).findFirst().orElseThrow();
+        var health = "ender-dragon-health-percent";
+        var perching = "optimize-dragon-perching";
+        var pearl = "ender-pearl-damage";
+        for (String key : List.of(health,perching,pearl)) {
+            assertTrue(group.keys().contains(key));
+            assertEquals(ConfigTiming.RUNNING_ONLY,registry.find(key).orElseThrow().timing());
+        }
+        run(Locale.SIMPLIFIED_CHINESE,"config");
+        assertEquals(ClickEvent.suggestCommand("/mhu config " + health + " "),line("末影龙血量").clickEvent());
+        assertEquals(ClickEvent.suggestCommand("/mhu config " + pearl + " "),line("末影珍珠落地伤害").clickEvent());
+        assertTrue(registry.find(perching).orElseThrow().booleanValue());
+        // The unit-test Adventure runtime has no Paper callback provider.
+        assertNotNull(line("末影龙栖息优化").clickEvent());
+        assertNotEquals(ClickEvent.suggestCommand("/mhu config " + perching + " "),line("末影龙栖息优化").clickEvent());
+        assertEquals(4.0,registry.find(pearl).orElseThrow().effectiveValue());
+        run(null,"config",pearl,"2.5");
+        assertEquals(2.5,registry.find(pearl).orElseThrow().effectiveValue());
+        run(null,"config",health,"150");
+        assertEquals(150,registry.find(health).orElseThrow().effectiveValue());
+        run(null,"config",perching,"true");
+        assertEquals(true,registry.find(perching).orElseThrow().effectiveValue());
+        for (String bad : List.of("NaN","Infinity","-1","1025")) run(null,"config",pearl,bad);
+        for (String bad : List.of("0","501","0.5")) run(null,"config",health,bad);
+        assertEquals(2.5,registry.find(pearl).orElseThrow().effectiveValue());
+        assertEquals(150,registry.find(health).orElseThrow().effectiveValue());
+    }
+
     @Test void playerActionsOpenEditorsAndPreserveLeafCommands() {
         String chat = run(Locale.US, "config");
         assertTrue(chat.contains("Teams and roles"), chat);

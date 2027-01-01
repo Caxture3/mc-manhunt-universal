@@ -18,7 +18,8 @@ final class ConfigLayout {
                     "tracking-distance-refresh-seconds", "tracking-retarget-distance-blocks",
                     "tracking-retarget-cooldown-seconds", "tracking-search-radius-blocks"),
             core("world", "nether-coordinate-scale", "prevent-nether-portal-destruction",
-                    "allow-blaze-spawner-break", "disable-piglin-brutes", "hunter-end-restriction-enabled"),
+                    "allow-blaze-spawner-break", "disable-piglin-brutes", "hunter-end-restriction-enabled",
+                    "ender-dragon-health-percent", "optimize-dragon-perching", "ender-pearl-damage"),
             core("drops", "ore-fortune-level", "blaze-rod-looting-level", "adjust-piglin-bartering"),
             core("display", "show-chat-prefix", ConfigurationValues.LOCATOR_KEY));
 

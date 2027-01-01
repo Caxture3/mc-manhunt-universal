@@ -67,7 +67,7 @@
 
 `nether-coordinate-scale` 默认为 `8`，接受不小于1的整数，全程修改所有玩家与实体的下界门坐标对应倍率。例如 `/mhu config nether-coordinate-scale 4`，成功保存后立即生效，指南针跨维度投影同步更新。详见[下界坐标倍率](docs/nether-coordinate-scale.md)。
 
-可选优化默认关闭，可通过配置列表交互或以下命令开启，仅在正式游戏期间生效：
+下列配置仅在正式游戏期间生效，可通过配置列表或命令即时调整。
 
 | 配置项 | 默认值 | 作用 |
 | --- | --- | --- |
@@ -75,12 +75,18 @@
 | `blaze-rod-looting-level` | `0` | 烈焰棒虚拟抢夺等级，整数 0–5；0 关闭，取配置与玩家已有抢夺的较高值，不修改武器。 |
 | `adjust-piglin-bartering` | `false` | 调整为平均每 64 金锭产出约 16 珍珠、10 黑曜石、3 瓶抗火（普通与喷溅合计）；每次仍一种结果。 |
 | `hunter-end-restriction-enabled` | `false` | 任一存活速通者进入末地之前，禁止本局猎人放置末影之眼或进入末地；解锁持续到本局结束。 |
+| `ender-dragon-health-percent` | `100` | 末影龙最大血量百分比，整数 1–500。调整时保留当前血量比例。 |
+| `optimize-dragon-perching` | `false` | 有参赛者在附近时，累计盘旋约 30 秒就尝试降落，栖息延长约 3 秒，保留受伤起飞。 |
+| `ender-pearl-damage` | `4.0` | 玩家末影珍珠落地基础伤害，允许 0–1024 的小数。1 点为半颗心，0 免伤。 |
 
 ```text
 /mhu config ore-fortune-level 3
 /mhu config blaze-rod-looting-level 3
 /mhu config adjust-piglin-bartering true
 /mhu config hunter-end-restriction-enabled true
+/mhu config ender-dragon-health-percent 150
+/mhu config optimize-dragon-perching true
+/mhu config ender-pearl-damage 2.5
 ```
 
 时运、烈焰棒和交易优化对正式游戏期间的所有玩家生效，空闲和倒计时不生效。详见[优化配置与概率说明](docs/optional-optimizations.md)。
@@ -150,12 +156,12 @@ docs/                   使用说明、设计与验证记录
 
 构建后在各版本模块的 `build/libs/` 中取得部署 JAR。
 
-| 模块 | 部署产物（当前版本 1.1.9） |
+| 模块 | 部署产物（当前版本 1.1.10） |
 | --- | --- |
-| Paper 1.21.11 | `paper/1.21.11/build/libs/manhunt-universal-paper-mc1.21.11-1.1.9.jar` |
-| Paper 26.3 | `paper/26.3/build/libs/manhunt-universal-paper-mc26.3-1.1.9.jar` |
-| Fabric 1.21.11 | `fabric/1.21.11/build/libs/manhunt-universal-fabric-mc1.21.11-1.1.9.jar` |
-| Fabric 26.3 | `fabric/26.3/build/libs/manhunt-universal-fabric-mc26.3-1.1.9.jar` |
+| Paper 1.21.11 | `paper/1.21.11/build/libs/manhunt-universal-paper-mc1.21.11-1.1.10.jar` |
+| Paper 26.3 | `paper/26.3/build/libs/manhunt-universal-paper-mc26.3-1.1.10.jar` |
+| Fabric 1.21.11 | `fabric/1.21.11/build/libs/manhunt-universal-fabric-mc1.21.11-1.1.10.jar` |
+| Fabric 26.3 | `fabric/26.3/build/libs/manhunt-universal-fabric-mc26.3-1.1.10.jar` |
 
 Paper JAR 放到对应版本服务器的 `plugins/`；Fabric JAR 放到对应版本客户端的 `mods/`，并安装 Fabric Loader 和对应版本 Fabric API。不要安装 `-sources.jar` 或 `-dev.jar`，也不需要单独安装 `common`、`protocol` JAR。
 

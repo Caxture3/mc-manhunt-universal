@@ -15,6 +15,7 @@ public enum BooleanConfigKey {
     PREVENT_NETHER_PORTAL_DESTRUCTION("prevent-nether-portal-destruction", false),
     ADJUST_PIGLIN_BARTERING("adjust-piglin-bartering", false),
     DISABLE_PIGLIN_BRUTES("disable-piglin-brutes", false),
+    OPTIMIZE_DRAGON_PERCHING("optimize-dragon-perching", false),
     HUNTER_END_RESTRICTION_ENABLED("hunter-end-restriction-enabled", false);
 
     private final String configKey;

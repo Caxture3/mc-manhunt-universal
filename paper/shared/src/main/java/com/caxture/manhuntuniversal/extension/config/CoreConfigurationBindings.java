@@ -18,12 +18,13 @@ public final class CoreConfigurationBindings {
                     : (key == IntConfigKey.RUNNER_COUNT || key == IntConfigKey.HUNTER_START_WAIT_SECONDS) || key.name().startsWith("TRACKING_") ? ConfigTiming.NEXT_MATCH : ConfigTiming.RUNNING_ONLY;
             registry.registerCore(definition(key.configKey(), names.apply(key.configKey()), key.defaultValue(),
                     ConfigTypes.integers(key.minimum(), key.maximum()), () -> configuration.savedValues().get(key),
-                    value -> configuration.commitRaw(Map.of(key.configKey(), value)), timing, ""));
+                    value -> configuration.commitRaw(Map.of(key.configKey(), value)), timing,
+                    key == IntConfigKey.ENDER_DRAGON_HEALTH_PERCENT ? "%" : ""));
         }
         for (var key : BooleanConfigKey.values()) {
             ConfigTiming timing = switch (key) {
                 case ALLOW_BLAZE_SPAWNER_BREAK, PREVENT_NETHER_PORTAL_DESTRUCTION, ADJUST_PIGLIN_BARTERING,
-                        HUNTER_END_RESTRICTION_ENABLED, DISABLE_PIGLIN_BRUTES -> ConfigTiming.RUNNING_ONLY;
+                        HUNTER_END_RESTRICTION_ENABLED, DISABLE_PIGLIN_BRUTES, OPTIMIZE_DRAGON_PERCHING -> ConfigTiming.RUNNING_ONLY;
                 case RESET_PLAYERS_AT_START -> ConfigTiming.NEXT_MATCH;
                 default -> ConfigTiming.IMMEDIATE;
             };
@@ -33,7 +34,9 @@ public final class CoreConfigurationBindings {
         }
         for (var key : DecimalConfigKey.values()) registry.registerCore(definition(key.configKey(), names.apply(key.configKey()),
                 key.defaultValue(), ConfigTypes.decimals(key.minimum(), key.maximum()), () -> configuration.savedValues().get(key),
-                value -> configuration.commitRaw(Map.of(key.configKey(), value)), ConfigTiming.IMMEDIATE, "s"));
+                value -> configuration.commitRaw(Map.of(key.configKey(), value)),
+                key == DecimalConfigKey.ENDER_PEARL_DAMAGE ? ConfigTiming.RUNNING_ONLY : ConfigTiming.IMMEDIATE,
+                key == DecimalConfigKey.TRACKING_DISTANCE_REFRESH_SECONDS ? "s" : ""));
         registry.registerCore(definition(LOCATOR_KEY, names.apply(LOCATOR_KEY), LocatorBarStyle.HEAD.id(),
                 ConfigTypes.enumeration(LocatorBarStyle.OPTIONS), () -> configuration.savedValues().locatorStyle().id(),
                 value -> configuration.commitRaw(Map.of(LOCATOR_KEY, value)), ConfigTiming.IMMEDIATE, ""));

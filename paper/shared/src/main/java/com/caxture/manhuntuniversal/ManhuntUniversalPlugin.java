@@ -14,6 +14,7 @@ import com.caxture.manhuntuniversal.listener.BlazeSpawnerProtectionListener;
 import com.caxture.manhuntuniversal.listener.NetherPortalProtectionListener;
 import com.caxture.manhuntuniversal.listener.GameEventListener;
 import com.caxture.manhuntuniversal.optimization.HunterEndAccessListener;
+import com.caxture.manhuntuniversal.optimization.EndCombatListener;
 import com.caxture.manhuntuniversal.optimization.OreFortuneListener;
 import com.caxture.manhuntuniversal.optimization.BlazeRodLootingListener;
 import com.caxture.manhuntuniversal.optimization.PiglinBarterListener;
@@ -45,6 +46,7 @@ import java.util.Random;
 
 public final class ManhuntUniversalPlugin extends JavaPlugin {
     private ActiveGameCoordinator activeGame;
+    private EndCombatListener endCombat;
     private com.caxture.manhuntuniversal.recovery.RecoveryCoordinator recovery;
     private PaperTrackingClientPublisher clientPublisher;
     private IdentityDisplayService identity;
@@ -105,12 +107,17 @@ public final class ManhuntUniversalPlugin extends JavaPlugin {
         activeGame = new ActiveGameCoordinator(
                 this, gameManager, configuration, pendingPlayers, blindness, playerReset,
                 identity, presentation, tracking, clock);
+        endCombat = new EndCombatListener(this,gameManager,configuration,activeGame::recovering);
         activeGame.onLobbyReturned(() -> {
+            endCombat.reconcile();
             updateRunnerCapacity.accept(configuration.get(com.caxture.manhuntuniversal.config.IntConfigKey.RUNNER_COUNT));
             gameManager.teamSelections().snapshot().forEach(identity::updateLobbyChoice);
         });
         var bruteSuppression = new PiglinBruteSuppressionListener(getServer(), gameManager, configuration);
-        activeGame.onRunningEnvironmentChanged(bruteSuppression::reconcile);
+        activeGame.onRunningEnvironmentChanged(() -> {
+            endCombat.reconcile();
+            bruteSuppression.reconcile();
+        });
         getServer().getPluginManager().registerEvents(bruteSuppression, this);
         GameStartCoordinator gameStart = new GameStartCoordinator(
                 getServer(), gameManager, configuration, language, pendingPlayers,
@@ -149,6 +156,7 @@ public final class ManhuntUniversalPlugin extends JavaPlugin {
         recovery = new com.caxture.manhuntuniversal.recovery.RecoveryCoordinator(this,gameManager,activeGame,
                 configuration,extensionApi,persistence,presentation,language,clock);
         if (!recovery.quarantined()) persistence.initialize();
+        endCombat.reconcile();
         handler.recovery(recovery);
         configuration.onBooleanChanged(key -> {
             activeGame.configurationChanged(key);
@@ -162,6 +170,7 @@ public final class ManhuntUniversalPlugin extends JavaPlugin {
     @Override
     public void onDisable() {
         try {
+            if (endCombat != null) endCombat.close();
             if (recovery != null) recovery.close();
             if (persistence != null) persistence.suspend();
             else if (activeGame != null) activeGame.disable();

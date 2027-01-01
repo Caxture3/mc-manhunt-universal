@@ -8,6 +8,9 @@
 | `blaze-rod-looting-level` | `0` | 整数 0–5，0 关闭 |
 | `adjust-piglin-bartering` | `false` | 布尔值 |
 | `hunter-end-restriction-enabled` | `false` | 布尔值 |
+| `ender-dragon-health-percent` | `100` | 整数 1–500，单位为百分比 |
+| `optimize-dragon-perching` | `false` | 布尔值 |
+| `ender-pearl-damage` | `4.0` | 数值 0–1024，支持小数 |
 
 ## 矿物虚拟时运
 
@@ -60,6 +63,16 @@
 
 首名存活速通者实际进入末地后，本局永久解锁。淘汰旁观者不能解锁；离线不会撤销解锁。关闭开局重置且速通者已位于末地时，正式开局即确认进入并解锁；存活速通者在末地重连也会确认。每局重新判断，关闭配置立即解除限制。
 
+## 末影龙与末影珍珠
+
+三项均在 `/mhu config` 的「世界与规则」分组中。
+
+- **末影龙血量**按百分比缩放最大生命值。若一条龙还剩 100/200 点血，调整至 150% 后为 150/300 点。改回 100% 或停止对局时移除本插件的属性修饰，保留当时的剩余比例。实际最大生命值受服务器属性上限约束。
+- **栖息优化**只影响末地中启用 AI 的龙。192 格内有存活且非旁观的参赛者时，累计盘旋 600 tick（正常约 30 秒）便尝试沿原版路线降落。原版仍可更早降落，扫射与冲锋期间暂停累计，附近没有参赛者则重新计时。每次栖息的首次目标搜索延长 60 tick（正常约 3 秒），受伤仍能提前起飞。关闭时撤销当前搜索的延时。若服务端的内部计时字段不兼容，控制台会警告并保留原版栖息时长。
+- **珍珠落地伤害**作用于所有玩家的末影珍珠伤害，默认 4.0 点（两颗心），设为 0 可免伤，设为 5.0 可使用原版基础伤害。实际扣血仍受减伤效果影响，普通摔落伤害不变。
+
+扩展可分别接管 `core:ender-dragon-health`、`core:dragon-perching` 和 `core:ender-pearl-damage`。
+
 ## 语言文件维护
 
 不会自动改写服务器已有的 `lang/zh_cn.yml` 和 `lang/en_us.yml`。如需自定义新文案，手动合并内置资源中的相关键：
@@ -68,6 +81,9 @@
 - `config.name.blaze-rod-looting-level`
 - `config.name.adjust-piglin-bartering`
 - `config.name.hunter-end-restriction-enabled`
+- `config.name.ender-dragon-health-percent`
+- `config.name.optimize-dragon-perching`
+- `config.name.ender-pearl-damage`
 - `restriction.hunter-end-locked`
 
 缺少新键时回退到插件内置文本。

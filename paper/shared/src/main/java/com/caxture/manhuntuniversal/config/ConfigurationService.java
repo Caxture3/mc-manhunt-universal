@@ -35,6 +35,11 @@ public final class ConfigurationService {
         return effectiveValue == null ? values.locatorStyle() : LocatorBarStyle.parse(effectiveValue.apply(LOCATOR_KEY));
     }
 
+    private Runnable dragonSettingsChanged = () -> {};
+    public synchronized void onDragonSettingsChanged(Runnable listener) {
+        dragonSettingsChanged = Objects.requireNonNull(listener);
+    }
+
     private Runnable netherCoordinateScaleChanged = () -> {};
     public synchronized void onNetherCoordinateScaleChanged(Runnable listener) {
         netherCoordinateScaleChanged = Objects.requireNonNull(listener);
@@ -197,6 +202,8 @@ public final class ConfigurationService {
         return true;
     }
     public synchronized void effectiveChanged(Set<String> keys) {
+        if (keys.contains(IntConfigKey.ENDER_DRAGON_HEALTH_PERCENT.configKey())
+                || keys.contains(BooleanConfigKey.OPTIMIZE_DRAGON_PERCHING.configKey())) dragonSettingsChanged.run();
         if (keys.contains(LOCATOR_KEY)) locatorChanged.accept(locatorStyle());
         if (keys.contains(IntConfigKey.NETHER_COORDINATE_SCALE.configKey())) netherCoordinateScaleChanged.run();
         if (keys.contains(IntConfigKey.RUNNER_COUNT.configKey())) runnerCountChanged.accept(get(IntConfigKey.RUNNER_COUNT));
