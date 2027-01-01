@@ -32,7 +32,7 @@ hunter-end-restriction-enabled: false
 # Running matches only. Dragon health is a percentage (1-500), pearl damage is in health points.
 ender-dragon-health-percent: 100
 optimize-dragon-perching: false
-ender-pearl-damage: 4.0
+ender-pearl-damage: 4.5
 # Global spear hit detection, charge cooldown and PvP knockback fixes.
 fix-spear-bugs: true
 tracking-retarget-distance-blocks: 512

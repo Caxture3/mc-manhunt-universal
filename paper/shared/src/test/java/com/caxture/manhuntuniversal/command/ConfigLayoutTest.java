@@ -133,7 +133,7 @@ class ConfigLayoutTest {
         // The unit-test Adventure runtime has no Paper callback provider.
         assertNotNull(line("末影龙栖息优化").clickEvent());
         assertNotEquals(ClickEvent.suggestCommand("/mhu config " + perching + " "),line("末影龙栖息优化").clickEvent());
-        assertEquals(4.0,registry.find(pearl).orElseThrow().effectiveValue());
+        assertEquals(4.5,registry.find(pearl).orElseThrow().effectiveValue());
         run(null,"config",pearl,"2.5");
         assertEquals(2.5,registry.find(pearl).orElseThrow().effectiveValue());
         run(null,"config",health,"150");
